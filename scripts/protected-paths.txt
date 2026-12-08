@@ -1,0 +1,15 @@
+# Paths an implementation agent must not change without human approval
+# (`protected-change` label on the PR). One glob per line; `dir/**` covers a whole directory.
+acceptance/**
+.github/**
+scripts/guard.py
+scripts/protected-paths.txt
+verify
+AGENTS.md
+CLAUDE.md
+pyproject.toml
+requirements-dev.txt
+Cargo.lock
+package-lock.json
+go.sum
+.claude/**

@@ -1,0 +1,100 @@
+#!/usr/bin/env sh
+# Single verification entry point (polyglot project). Prints only failures.
+#   ./verify --fast   docs check + every language whose manifest exists (format, lint, types, tests)
+#   ./verify --full   fast + guard against main + evidence in artifacts/verify/<timestamp>/
+# Language steps switch on when their manifest appears: pyproject.toml, package.json,
+# Cargo.toml, go.mod, CMakeLists.txt. A missing toolchain is a FAIL, never a skip.
+set -u
+cd "$(dirname "$0")" || exit 2
+MODE="${1:---fast}"
+
+if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
+elif [ -x .venv/bin/python ]; then PY=.venv/bin/python
+elif command -v python3 >/dev/null 2>&1 && python3 -c "" >/dev/null 2>&1; then PY=python3
+else PY=python; fi
+
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+OUT="artifacts/verify/$STAMP"
+mkdir -p "$OUT"
+FAILED=0
+LANGS=""
+
+step() {  # step <name> <command...>
+  name=$1; shift
+  if "$@" >"$OUT/$name.log" 2>&1; then
+    echo "ok    $name"
+  else
+    echo "FAIL  $name   (log: $OUT/$name.log)"
+    tail -n 30 "$OUT/$name.log" | sed 's/^/      /'
+    FAILED=1
+  fi
+}
+
+nstep() {  # nstep <name> <npm script>: a missing script is reported as skip, never as ok
+  if node -e "const s=require('./package.json').scripts||{};process.exit(s['$2']?0:1)" 2>/dev/null; then
+    step "$1" npm run "$2"
+  else
+    echo "skip  $1   (no \"$2\" script in package.json)"
+  fi
+}
+
+step docs "$PY" scripts/guard.py docs
+
+if [ -f pyproject.toml ]; then
+  LANGS="$LANGS python"
+  step py-format "$PY" -m ruff format --check .
+  step py-lint   "$PY" -m ruff check .
+  step py-types  "$PY" -m mypy
+  if [ "$MODE" = "--full" ]; then step py-tests "$PY" -m pytest -q --junitxml="$OUT/junit-python.xml"
+  else step py-tests "$PY" -m pytest -q -x; fi
+fi
+
+if [ -f package.json ]; then
+  LANGS="$LANGS node"
+  if [ "$MODE" = "--full" ] || [ ! -d node_modules ]; then step node-install npm ci; fi
+  nstep node-format format:check
+  nstep node-lint   lint
+  nstep node-types  typecheck
+  nstep node-tests  test
+fi
+
+if [ -f Cargo.toml ]; then
+  LANGS="$LANGS rust"
+  step rust-format cargo fmt --all --check
+  step rust-lint   cargo clippy --all-targets --locked -- -D warnings
+  step rust-tests  cargo test --locked
+fi
+
+if [ -f go.mod ]; then
+  LANGS="$LANGS go"
+  step go-format sh -c 'out=$(gofmt -l .) || exit 1; [ -z "$out" ] || { echo "unformatted:"; echo "$out"; exit 1; }'
+  step go-lint   go vet ./...
+  step go-tests  go test ./...
+fi
+
+if [ -f CMakeLists.txt ]; then
+  LANGS="$LANGS cmake"
+  step cmake-build sh -c 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build'
+  step cmake-tests ctest --test-dir build --output-on-failure
+fi
+
+if [ -d rtl ]; then
+  LANGS="$LANGS rtl"
+  step rtl sh -c 'echo "rtl/ exists but verify has no hardware steps yet; add them (protected change) with the first RTL ticket"; exit 1'
+fi
+
+if [ "$MODE" = "--full" ]; then
+  step guard "$PY" scripts/guard.py diff
+  {
+    echo "commit: $(git rev-parse HEAD)"
+    echo "dirty_files: $(git status --porcelain | wc -l)"
+    echo "languages:${LANGS:- none}"
+    echo "python: $("$PY" --version 2>&1)"
+    for t in node cargo go cmake; do command -v $t >/dev/null 2>&1 && echo "$t: $($t --version 2>&1 | head -n 1)"; done
+    echo "platform: $(uname -a)"
+  } >"$OUT/environment.txt"
+fi
+
+[ -z "$LANGS" ] && echo "note  no language manifest yet: only docs$( [ "$MODE" = "--full" ] && echo ' and guard') ran"
+if [ $FAILED -eq 0 ]; then echo "verify $MODE: PASS  (evidence: $OUT)"; else echo "verify $MODE: FAIL  (evidence: $OUT)"; fi
+exit $FAILED
