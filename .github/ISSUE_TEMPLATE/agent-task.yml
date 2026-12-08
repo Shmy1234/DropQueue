@@ -1,0 +1,45 @@
+name: Agent task
+description: One ticket for one agent session (one branch, one PR).
+labels: ["proposed"]
+body:
+  - type: input
+    id: goal
+    attributes: { label: Goal, description: One sentence. }
+    validations: { required: true }
+  - type: textarea
+    id: spec
+    attributes: { label: Spec section and acceptance tests covered, description: "e.g. docs/spec.md FR-2; acceptance/test_determinism.py" }
+    validations: { required: true }
+  - type: textarea
+    id: context
+    attributes: { label: Context files to read }
+  - type: textarea
+    id: files
+    attributes: { label: Files allowed to change, description: Paths or globs. Anything else is out of bounds. }
+    validations: { required: true }
+  - type: textarea
+    id: out_of_scope
+    attributes: { label: Out of scope }
+    validations: { required: true }
+  - type: textarea
+    id: tests
+    attributes: { label: New tests required }
+  - type: input
+    id: verify
+    attributes: { label: Verification command, value: "./verify --full" }
+    validations: { required: true }
+  - type: input
+    id: budget
+    attributes: { label: Budget, value: "1 session, Sonnet" }
+  - type: textarea
+    id: stop
+    attributes:
+      label: Stop conditions
+      value: |
+        - Acceptance tests pass, or
+        - the same check fails 3 times without new information, or
+        - a needed change is outside the allowed files, a dependency is needed, or a requirement is ambiguous.
+        On stop: write the state into PROGRESS.md and comment on this issue.
+  - type: textarea
+    id: evidence
+    attributes: { label: Evidence required in the PR, value: "verify --full summary; acceptance tests unchanged (guard pass); what was not verified" }

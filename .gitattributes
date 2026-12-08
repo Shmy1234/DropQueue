@@ -1,0 +1,4 @@
+# Keep LF everywhere so shell scripts run on Linux CI and Git Bash alike.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
