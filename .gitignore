@@ -1,5 +1,4 @@
 artifacts/
-# Python
 .venv/
 __pycache__/
 *.egg-info/
@@ -7,17 +6,13 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .hypothesis/
-# Node
 node_modules/
 coverage/
 .next/
-# Rust
 target/
-# C / C++ / CMake
 build/
 *.o
 *.obj
-# General
 dist/
 .env
 .env.*
