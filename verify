@@ -1,9 +1,4 @@
 #!/usr/bin/env sh
-# Single verification entry point (polyglot project). Prints only failures.
-#   ./verify --fast   docs check + every language whose manifest exists (format, lint, types, tests)
-#   ./verify --full   fast + guard against main + evidence in artifacts/verify/<timestamp>/
-# Language steps switch on when their manifest appears: pyproject.toml, package.json,
-# Cargo.toml, go.mod, CMakeLists.txt. A missing toolchain is a FAIL, never a skip.
 set -u
 cd "$(dirname "$0")" || exit 2
 MODE="${1:---fast}"
@@ -19,7 +14,7 @@ mkdir -p "$OUT"
 FAILED=0
 LANGS=""
 
-step() {  # step <name> <command...>
+step() {
   name=$1; shift
   if "$@" >"$OUT/$name.log" 2>&1; then
     echo "ok    $name"
@@ -30,7 +25,7 @@ step() {  # step <name> <command...>
   fi
 }
 
-nstep() {  # nstep <name> <npm script>: a missing script is reported as skip, never as ok
+nstep() {
   if node -e "const s=require('./package.json').scripts||{};process.exit(s['$2']?0:1)" 2>/dev/null; then
     step "$1" npm run "$2"
   else
@@ -39,6 +34,7 @@ nstep() {  # nstep <name> <npm script>: a missing script is reported as skip, ne
 }
 
 step docs "$PY" scripts/guard.py docs
+step hygiene "$PY" scripts/guard.py hygiene
 
 if [ -f pyproject.toml ]; then
   LANGS="$LANGS python"
@@ -85,6 +81,7 @@ fi
 
 if [ "$MODE" = "--full" ]; then
   step guard "$PY" scripts/guard.py diff
+  step commits "$PY" scripts/guard.py commits
   {
     echo "commit: $(git rev-parse HEAD)"
     echo "dirty_files: $(git status --porcelain | wc -l)"
