@@ -32,6 +32,8 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 todo = "deny"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
 dbg_macro = "deny"
 
 [dev-dependencies]
