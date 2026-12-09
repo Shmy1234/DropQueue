@@ -1,10 +1,11 @@
+mod fixtures;
 mod support;
 
-use support::{
-    TestResult, assert_violates, fresh_database, insert_confirmation, insert_confirmed_unit,
-    insert_drop, insert_entry, insert_hold, insert_idempotency, insert_unit, insert_webhook_event,
-    seed_hold,
+use fixtures::{
+    assert_violates, insert_confirmation, insert_confirmed_unit, insert_drop, insert_entry,
+    insert_hold, insert_idempotency, insert_unit, insert_webhook_event, seed_hold,
 };
+use support::{TestResult, fresh_database};
 
 macro_rules! database {
     () => {
