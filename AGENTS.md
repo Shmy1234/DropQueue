@@ -1,7 +1,7 @@
 <!-- factory-template: v1 -->
 # DropQueue
 
-Fault-tolerant transactional reservation infrastructure. Status: planning. Context: `docs/context.md`. Spec: not written yet (next: `factory-interview`, then `to-spec`). Decisions: `docs/adr/`.
+Fault-tolerant transactional reservation infrastructure. Status: Milestone 1 not started (spec approved 2026-12-08, acceptance tests pending). Context: `docs/context.md`. Spec: `docs/spec.md`. Architecture: `docs/architecture.md`. Decisions: `docs/adr/`.
 
 ## Start of every session
 1. Read `PROGRESS.md` and run `git log -10 --oneline`.
@@ -12,16 +12,21 @@ Fault-tolerant transactional reservation infrastructure. Status: planning. Conte
 - `./verify --fast`: format, lint, types, tests, docs check (run before every commit)
 - `./verify --full`: everything in fast + guard against `main` + artifacts in `artifacts/verify/` (run before a PR)
 - Environment: open in a Codespace or devcontainer (`.devcontainer/devcontainer.json` installs the toolchain). Variables: `.env.example`, explained in `docs/environment.md`.
+- Acceptance (pending until the owner activates them; needs a PostgreSQL `DATABASE_URL`): `cargo test --test acceptance -- --include-ignored`
 - Language steps switch on when their manifest exists (pyproject.toml, package.json, Cargo.toml,
   go.mod, CMakeLists.txt). Until then only the docs check and the guard run.
 
 ## Layout
 - `docs/adr/`: decisions. `scripts/`: guard and protected paths (protected).
-- The code layout is decided by the approved spec and recorded here in the same PR.
+- `src/main.rs`: `dropqueue` service binary (composition root). `src/bin/dropqueue-harness.rs`: faults, load and fairness harness.
+- `crates/{domain,app,db,http}`: library crates, created by the Milestone 1 tickets (see `docs/architecture.md`).
+- `acceptance/`: owner's black-box acceptance tests (protected); they start the service binary and import no crate.
 
 ## Boundaries
-- Planning stage: no implementation code until the spec and its acceptance tests are approved.
-- Architecture boundaries are added here together with the approved spec.
+- Dependency direction: `http -> app -> domain`, `db -> app -> domain`; only the binaries wire adapters. Never the reverse.
+- `domain` is pure and synchronous: no I/O, no Tokio, no clock or random source of its own.
+- Every state change is one PostgreSQL transaction; invariants live in database constraints, not only in code.
+- Business time comes from the injected clock as a query parameter; SQL never decides with `now()`.
 
 ## Rules
 - Follow `docs/engineering/index.md`: SOLID, one-way dependencies, size limits, language standards.
