@@ -1,41 +1,37 @@
-# PROGRESS (rewrite each session; newest state only; under 60 lines)
+# PROGRESS
 
 ## Current goal
-v0.1 Milestone 1: reservation core and fault harness (`docs/spec.md`). Tickets are issues #5-#22 (M1-01..M1-18).
+Finish the reservation workflow and recruiter demo on `agent/v1-finish`.
+Stopped before implementation: AGENTS.md requires stopping when baseline verification is red.
 
-## Done (verified: `./verify --fast` green locally on each branch; CI green on #23-#27 and the database tests on #29)
-Stacked PRs, merge in this order (each is based on the previous branch):
-1. PR #28 `agent/ci-postgres` (protected-change): `postgres:16` service and `DATABASE_URL` in the verify workflow. Merge first.
-2. PR #23 `agent/5-foundation` (issue #5): crates, approved dependencies, `Cargo.lock` (protected-change).
-3. PR #24 (#6) lottery ranking, ADR 0002. 4. PR #25 (#7) state machines, ADR 0003. 5. PR #26 (#19) `faults --plan-only`. 6. PR #27 (#22) `fairness` + report writer (simulated: FIFO fast 0.913, lottery about 1/3).
-7. PR #29 `agent/8-schema` (#8): migration 0001, migrator, audit views, 13 constraint tests; ADR 0001. Ran green against Postgres in CI. Its CI guard failure is only the inherited workflow change.
-8. PR #30 `agent/9-service-skeleton` (#9): config, clocks, /healthz, error envelope, test clock; ADR 0004. CI result not yet read.
+## Existing work
+- HEAD: `df4da57` (service skeleton handoff); no branch or Git metadata changes made.
+- Existing uncommitted app models, expanded store port, randomness and response types remain intact.
+- Existing uncommitted database modules cover drops, entries, holds, payments, idempotency and settlement, but are not wired into PgStore.
+- COMMIT_PLAN.txt groups every file that was already changed at session start, followed by this handoff change.
+- Earlier stacked PRs #28, #23-#27, #29 and #30 are recorded in the previous PROGRESS.md revision; their current remote status was not checked.
 
-## In progress
-Nothing. Stopped at about 70% context after #9.
+## Measured baseline (2026-12-10)
+Command: `& 'C:\Program Files\Git\bin\bash.exe' ./verify --fast`
+Result: FAIL, before any source edits.
+Evidence: `artifacts/verify/20261210T234410Z/` (ignored local output).
+- docs: could not run; Python is unavailable in the verification shell.
+- hygiene: could not run; Python is unavailable in the verification shell.
+- rust-format: FAIL; existing app source needs formatting.
+- rust-lint: FAIL; `crates/app/src/random.rs:10` triggers clippy::format_collect.
+- rust-tests: FAIL to compile; PgStore implements none of the twelve new ReservationStore methods.
+- No tests passed in this run; acceptance, PostgreSQL integration, UI and demo behavior remain unverified.
+- `./verify --full` was not run after the failed baseline.
 
-## Next (ordered)
-1. #10 create/read drops + idempotency envelope + operator auth (FR-1, 2, 17, 18): extend `ReservationStore` in `crates/app`, add queries in `crates/db`, routes in `crates/http`.
-2. #11 join, #12 finalization and proof, #13 frontier and lapse, #14 holds, #15 expiry/release, #16 webhook, #17 audit endpoint, #18 hardening, #20 fault runs, #21 load.
-3. After each merge wave the owner activates the acceptance tests (protected change).
+## Next work
+1. Resolve the baseline-stop requirement before resuming implementation.
+2. Complete and test the existing database adapter and HTTP reservation workflow.
+3. Complete real-process fault/load runs; preserve injected time, randomness and transaction boundaries.
+4. Build the results dashboard, seeded one-command demo and recruiter README from reproducible outputs.
+5. Run full verification and owner-activated acceptance tests against PostgreSQL.
 
-## Decisions made
-- `missing_errors_doc` and `missing_panics_doc` allowed workspace-wide (PR #23): rules forbid doc comments.
-- Harness modules live in `src/harness/` and are included with `#[path]` from the bin; harness error types are hand-written (root package has no `thiserror`).
-- Migrator is hand-written (sqlx `migrate!` needs a feature plus lockfile change); sqlx 0.9 needs `AssertSqlSafe` for dynamic SQL.
-- Database tests early-return locally without `DATABASE_URL` but fail in CI (`CI` set) when it is missing; they run for real only in CI.
-- Clocks live in `crates/app` (root package has no `time` dependency, avoiding a lockfile change); error types in the harness are hand-written.
-- Fault plans use `StdRng` from `rand` 0.10; digests are tied to the locked version.
-
-## Gotchas / do not
-- Claude's Bash `gh` and `git push` use the wrong account; push and open PRs with `C:\dev\portfolio\.factory\scripts\open-dq-pr.ps1` in the terminal panel.
-- Clippy denies `unwrap`/`expect` in tests too: tests return `Result`.
-- `./verify --full` locally fails only the guard on `Cargo.lock` until the label is on the PR.
-- Unused-dependency warnings are expected until later tickets use the dependencies.
-- Waiting on CI: use `gh run watch <id>` in a terminal tab; `gh run view --log-failed` only works after the run completes.
-
-## How to verify
-`./verify --fast`; `./verify --full` (guard needs `protected-change` on #23).
-
-## Open questions for human
-- None open. Stacked PR guard failures disappear as the lower PRs merge.
+## Session constraints
+- Git and `C:\dev\portfolio\.factory` are read-only; no commits, pushes, push scripts or factory-state writes attempted.
+- No environment setup performed. Git Bash, Cargo 1.100.1 and Node 26.13.1 are installed.
+- Source files, protected paths and existing uncommitted work were not modified.
+- No v1 completion, crash-safety, performance or UI accessibility claims were validated.
