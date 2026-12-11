@@ -1,0 +1,40 @@
+import type { Audit, Board, DropSummary, Proof } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`${status} ${code}`);
+  }
+}
+
+async function request<T>(path: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, { headers: { Accept: "application/json" } });
+  } catch {
+    throw new ApiError(0, "unreachable");
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = (body as { error?: { code?: string } } | null)?.error?.code ?? "error";
+    throw new ApiError(response.status, code);
+  }
+  return body as T;
+}
+
+export const listDrops = () => request<{ drops: DropSummary[] }>("/api/v1/drops");
+export const readBoard = (id: string) => request<Board>(`/api/v1/drops/${id}/board`);
+export const readAudit = (id: string) => request<Audit>(`/api/v1/drops/${id}/audit`);
+export const readProof = (id: string) => request<Proof>(`/api/v1/drops/${id}/proof`);
+
+export async function readReport<T>(name: string): Promise<T | null> {
+  try {
+    const response = await fetch(`/data/${name}.json`, { headers: { Accept: "application/json" } });
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}

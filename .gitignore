@@ -19,3 +19,5 @@ dist/
 !.env.example
 
 /context/
+
+web/public/data/*.json
