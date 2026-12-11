@@ -1,25 +1,29 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { readReport } from "./api";
-import { percent } from "./format";
+import { percent, signedPoints } from "./format";
 import type { FairnessReport, FaultsReport, LoadReport, ReportEnvelope, Shares } from "./types";
 
 function Provenance({ report }: { report: ReportEnvelope }) {
   return (
-    <p className="muted small">
-      <span className={`chip chip-${report.label}`}>{report.label}</span> commit <span className="mono">{report.git_commit.slice(0, 8)}</span>, {report.machine}
+    <p className="muted small provenance">
+      <span className={`chip chip-${report.label}`}>{report.label}</span>
+      <span>
+        commit <span className="mono">{report.git_commit.slice(0, 8)}</span>, {report.machine}
+        {report.seeds.length > 0 ? `, ${report.seeds.length} seeds` : ""}
+      </span>
     </p>
   );
 }
 
 function Missing({ name, command }: { name: string; command: string }) {
   return (
-    <p className="empty">
-      No {name} report yet. Generate it with <code>{command}</code>.
+    <p className="empty wrap">
+      No {name} report yet. Generate it with <code className="wrap">{command}</code>.
     </p>
   );
 }
 
-function FaultsCard({ report }: { report: FaultsReport | null }) {
+export function FaultsCard({ report }: { report: FaultsReport | null }) {
   if (!report) return <Missing name="fault run" command="scripts/demo.ps1 -Seeds 200" />;
   const total = Object.values(report.violations).reduce((sum, value) => sum + value, 0);
   return (
@@ -28,28 +32,32 @@ function FaultsCard({ report }: { report: FaultsReport | null }) {
         {total === 0 ? "No oversell, double confirmation or lost confirmation" : `${total} violations found`} across <span className="num">{report.runs}</span> seeded runs
       </p>
       <div className="two">
-        <table>
-          <caption>Faults injected (count)</caption>
-          <tbody>
-            {Object.entries(report.injected).map(([name, value]) => (
-              <tr key={name}>
-                <th scope="row">{name.replaceAll("_", " ")}</th>
-                <td className="num">{value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <table>
-          <caption>Violations (count)</caption>
-          <tbody>
-            {Object.entries(report.violations).map(([name, value]) => (
-              <tr key={name}>
-                <th scope="row">{name.replaceAll("_", " ")}</th>
-                <td className="num">{value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="mini-table-wrap">
+          <table>
+            <caption>Faults injected (count)</caption>
+            <tbody>
+              {Object.entries(report.injected).map(([name, value]) => (
+                <tr key={name}>
+                  <th scope="row">{name.replaceAll("_", " ")}</th>
+                  <td className="num">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mini-table-wrap">
+          <table>
+            <caption>Violations (count)</caption>
+            <tbody>
+              {Object.entries(report.violations).map(([name, value]) => (
+                <tr key={name}>
+                  <th scope="row">{name.replaceAll("_", " ")}</th>
+                  <td className="num">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <p className="small">
         Recovery after kill: p50 <b className="num">{report.recovery_ms.p50} ms</b>, p95 <b className="num">{report.recovery_ms.p95} ms</b>.
@@ -60,7 +68,7 @@ function FaultsCard({ report }: { report: FaultsReport | null }) {
   );
 }
 
-function LoadCard({ report }: { report: LoadReport | null }) {
+export function LoadCard({ report }: { report: LoadReport | null }) {
   if (!report) return <Missing name="load" command="dropqueue-harness load --customers 500 --units 50 --concurrency 32" />;
   const latency = report.latency_ms.hold;
   return (
@@ -68,25 +76,27 @@ function LoadCard({ report }: { report: LoadReport | null }) {
       <p className="headline">
         <span className="num">{report.goodput_units_per_second.toFixed(1)}</span> confirmed units per second, <span className="num">{report.confirmed_units}</span> of <span className="num">{report.units}</span> units sold
       </p>
-      <table>
-        <caption>Hold latency (milliseconds), {report.customers} customers at concurrency {report.concurrency}</caption>
-        <thead>
-          <tr>
-            <th scope="col">p50</th>
-            <th scope="col">p95</th>
-            <th scope="col">p99</th>
-            <th scope="col">errors</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td className="num">{latency.p50.toFixed(1)}</td>
-            <td className="num">{latency.p95.toFixed(1)}</td>
-            <td className="num">{latency.p99.toFixed(1)}</td>
-            <td className="num">{report.errors}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div className="mini-table-wrap">
+        <table>
+          <caption>Hold latency (milliseconds), {report.customers} customers at concurrency {report.concurrency}</caption>
+          <thead>
+            <tr>
+              <th scope="col">p50</th>
+              <th scope="col">p95</th>
+              <th scope="col">p99</th>
+              <th scope="col">errors</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="num">{latency.p50.toFixed(1)}</td>
+              <td className="num">{latency.p95.toFixed(1)}</td>
+              <td className="num">{latency.p99.toFixed(1)}</td>
+              <td className="num">{report.errors}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p className="small muted">Service, harness and PostgreSQL share one machine.</p>
       <Provenance report={report} />
     </>
@@ -96,38 +106,154 @@ function LoadCard({ report }: { report: LoadReport | null }) {
 const GROUPS: (keyof Shares)[] = ["fast", "medium", "slow"];
 const LATENCY: Record<keyof Shares, string> = { fast: "10 ms", medium: "60 ms", slow: "250 ms" };
 
-function ShareBars({ title, shares, population }: { title: string; shares: Shares; population: Shares }) {
+function ShareBars({
+  title,
+  tone,
+  shares,
+  population,
+}: {
+  title: string;
+  tone: "skew" | "fair";
+  shares: Shares;
+  population: Shares;
+}) {
   return (
     <figure className="bars">
       <figcaption>{title}</figcaption>
-      {GROUPS.map((group) => (
-        <div className="bar-row" key={group}>
-          <span className="bar-label">
-            {group} <span className="muted">({LATENCY[group]})</span>
-          </span>
-          <span className="bar-track" role="img" aria-label={`${group} group wins ${percent(shares[group])} of units, ${percent(population[group])} of arrivals`}>
-            <span className="bar-fill" style={{ width: `${shares[group] * 100}%` }} />
-            <span className="bar-mark" style={{ left: `${population[group] * 100}%` }} />
-          </span>
-          <span className="num bar-value">{percent(shares[group])}</span>
-        </div>
-      ))}
+      {GROUPS.map((group) => {
+        const share = shares[group];
+        const target = population[group];
+        const delta = share - target;
+        const pct = Math.round(share * 1000) / 10;
+        return (
+          <div className="bar-row" key={group}>
+            <span className="bar-label">
+              {group} <span className="muted">({LATENCY[group]})</span>
+            </span>
+            <span
+              className="bar-track"
+              role="meter"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+              aria-label={`${title}, ${group} group (${LATENCY[group]}): ${percent(share)} of units won versus ${percent(target)} arrival share (${signedPoints(delta)})`}
+            >
+              <span className={`bar-fill bar-fill-${tone}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+              <span className="bar-mark" style={{ left: `${Math.min(100, target * 100)}%` }} />
+            </span>
+            <span className="bar-numbers">
+              <span className="num bar-value">{percent(share)}</span>
+              <span className="num muted small bar-delta">{signedPoints(delta)}</span>
+            </span>
+          </div>
+        );
+      })}
     </figure>
   );
 }
 
-function FairnessCard({ report }: { report: FairnessReport | null }) {
-  if (!report) return <Missing name="fairness" command="dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200 --report web/public/data/fairness.json" />;
+export function FairnessCard({ report }: { report: FairnessReport | null }) {
+  if (!report) {
+    return (
+      <Missing
+        name="fairness"
+        command="dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200 --report web/public/data/fairness.json"
+      />
+    );
+  }
+  const fifoFast = report.win_share.fifo.fast;
+  const lotteryFast = report.win_share.lottery.fast;
+  const arrivalFast = report.population_share.fast;
+  const maxLotteryDrift = Math.max(...GROUPS.map((group) => Math.abs(report.win_share.lottery[group] - report.population_share[group])));
   return (
     <>
       <p className="headline">
-        Share of units won by latency group, {report.customers} customers competing for {report.units} units. The tick marks each group's share of arrivals.
+        Share of units won by latency group across <span className="num">{report.customers}</span> customers competing for <span className="num">{report.units}</span> units. Vertical markers show each group's arrival share.
       </p>
+      <dl className="fairness-summary" aria-label="Fairness summary metrics">
+        <div className="fairness-stat">
+          <dt>FIFO fast-group win share</dt>
+          <dd className="num">{percent(fifoFast)}</dd>
+          <span className="muted small num">{signedPoints(fifoFast - arrivalFast)} vs arrivals</span>
+        </div>
+        <div className="fairness-stat">
+          <dt>Lottery fast-group win share</dt>
+          <dd className="num ok-text">{percent(lotteryFast)}</dd>
+          <span className="muted small num">{signedPoints(lotteryFast - arrivalFast)} vs arrivals</span>
+        </div>
+        <div className="fairness-stat">
+          <dt>Max lottery drift</dt>
+          <dd className="num">{percent(maxLotteryDrift)}</dd>
+          <span className="muted small">across 3 latency tiers ({report.seeds.length} seeds)</span>
+        </div>
+      </dl>
       <div className="two">
-        <ShareBars title="First come first served" shares={report.win_share.fifo} population={report.population_share} />
-        <ShareBars title="Lottery window" shares={report.win_share.lottery} population={report.population_share} />
+        <ShareBars title="First come first served" tone="skew" shares={report.win_share.fifo} population={report.population_share} />
+        <ShareBars title="Lottery window" tone="fair" shares={report.win_share.lottery} population={report.population_share} />
       </div>
+      <p className="small muted bar-legend">
+        <span className="mark-sample" aria-hidden="true" /> Vertical tick = arrival population share ({percent(arrivalFast)} fast, {percent(report.population_share.medium)} medium, {percent(report.population_share.slow)} slow)
+      </p>
       <Provenance report={report} />
+    </>
+  );
+}
+
+export interface ResultsViewProps {
+  faults: FaultsReport | null;
+  load: LoadReport | null;
+  fairness: FairnessReport | null;
+  ready: boolean;
+  onRefresh?: () => void;
+}
+
+export function ResultsView({ faults, load, fairness, ready, onRefresh }: ResultsViewProps) {
+  if (!ready) {
+    return (
+      <section className="panel loading-panel" role="status" aria-busy="true" aria-live="polite">
+        <p className="muted">Loading harness reports...</p>
+        <div className="skeleton-grid" aria-hidden="true">
+          <span className="skeleton-card" />
+          <span className="skeleton-card" />
+        </div>
+      </section>
+    );
+  }
+  return (
+    <>
+      <div className="toolbar">
+        <p className="muted small toolbar-note">
+          Every report carries its provenance label (measured vs simulated) and commit hash.
+        </p>
+        {onRefresh && (
+          <button type="button" className="secondary" onClick={onRefresh}>
+            Reload reports
+          </button>
+        )}
+      </div>
+      <div className="results">
+        <section className="panel wide" aria-labelledby="fair-title">
+          <div className="panel-head">
+            <h2 id="fair-title">Fairness: latency advantage</h2>
+            {fairness && <span className={`chip chip-${fairness.label}`}>{fairness.label}</span>}
+          </div>
+          <FairnessCard report={fairness} />
+        </section>
+        <section className="panel" aria-labelledby="faults-title">
+          <div className="panel-head">
+            <h2 id="faults-title">Correctness under injected faults</h2>
+            {faults ? <span className={`chip chip-${faults.label}`}>{faults.label}</span> : <span className="chip chip-muted">Requires PostgreSQL</span>}
+          </div>
+          <FaultsCard report={faults} />
+        </section>
+        <section className="panel" aria-labelledby="load-title">
+          <div className="panel-head">
+            <h2 id="load-title">Load smoke test</h2>
+            {load ? <span className={`chip chip-${load.label}`}>{load.label}</span> : <span className="chip chip-muted">Requires PostgreSQL</span>}
+          </div>
+          <LoadCard report={load} />
+        </section>
+      </div>
     </>
   );
 }
@@ -137,29 +263,24 @@ export function Results() {
   const [load, setLoad] = useState<LoadReport | null>(null);
   const [fairness, setFairness] = useState<FairnessReport | null>(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => {
-    void Promise.all([readReport<FaultsReport>("faults"), readReport<LoadReport>("load"), readReport<FairnessReport>("fairness")]).then(([a, b, c]) => {
+
+  const fetchReports = useCallback(() => {
+    setReady(false);
+    void Promise.all([
+      readReport<FaultsReport>("faults"),
+      readReport<LoadReport>("load"),
+      readReport<FairnessReport>("fairness"),
+    ]).then(([a, b, c]) => {
       setFaults(a);
       setLoad(b);
       setFairness(c);
       setReady(true);
     });
   }, []);
-  if (!ready) return <p className="muted" role="status">Loading harness reports.</p>;
-  return (
-    <div className="results">
-      <section className="panel" aria-labelledby="faults-title">
-        <h2 id="faults-title">Correctness under injected faults</h2>
-        <FaultsCard report={faults} />
-      </section>
-      <section className="panel" aria-labelledby="load-title">
-        <h2 id="load-title">Load smoke test</h2>
-        <LoadCard report={load} />
-      </section>
-      <section className="panel wide" aria-labelledby="fair-title">
-        <h2 id="fair-title">Fairness: latency advantage</h2>
-        <FairnessCard report={fairness} />
-      </section>
-    </div>
-  );
+
+  useEffect(() => {
+    fetchReports();
+  }, [fetchReports]);
+
+  return <ResultsView faults={faults} load={load} fairness={fairness} ready={ready} onRefresh={fetchReports} />;
 }
