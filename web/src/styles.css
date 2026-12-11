@@ -319,6 +319,64 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.status-block {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.drop-banner {
+  display: grid;
+  gap: 6px;
+}
+
+.drop-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.drop-name {
+  font-size: 18px;
+}
+
+.drop-meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.phase-scheduled {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.phase-lottery {
+  color: var(--info);
+  border-color: var(--info);
+  background: var(--info-soft);
+}
+
+.phase-fifo {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.phase-sold_out {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.violation-list {
+  margin: 12px 0 0;
+  padding-left: 18px;
 }
 
 .panel-head {
@@ -332,7 +390,7 @@ main {
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
   margin: 0;
 }
@@ -342,6 +400,8 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px 16px;
+  box-shadow: var(--shadow);
+  min-width: 0;
 }
 
 .kpi dt {
@@ -359,12 +419,14 @@ main {
 
 .chip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
+  gap: 4px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   font-size: 12.5px;
+  max-width: 100%;
 }
 
 .chip-ok {

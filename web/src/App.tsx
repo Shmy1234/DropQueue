@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ApiError, listDrops, readAudit, readBoard } from "./api";
-import { clock, money } from "./format";
+import { clock, money, percent } from "./format";
 import { useNow, usePolling } from "./hooks";
 import { Inventory } from "./Inventory";
 import { Lottery } from "./Lottery";
@@ -36,28 +36,51 @@ function ThemeIcon({ theme }: { theme: Theme }) {
   );
 }
 
-function Kpis({ board }: { board: Board }) {
+export function phaseLabel(phase: Board["drop"]["phase"]): string {
+  if (phase === "sold_out") return "Sold out";
+  if (phase === "fifo") return "FIFO queue";
+  if (phase === "lottery") return "Lottery window";
+  return "Scheduled";
+}
+
+export function Kpis({ board }: { board: Board }) {
   const { drop } = board;
   const waiting = board.entries.filter((entry) => entry.status === "waiting").length;
+  const admitted = board.entries.filter((entry) => entry.status === "admitted" || entry.status === "holding").length;
+  const committed = drop.units_total > 0 ? (drop.units_confirmed + drop.units_held) / drop.units_total : 0;
   const items = [
-    { label: "Phase", value: drop.phase.replace("_", " "), unit: "" },
-    { label: "Queue depth", value: String(waiting), unit: "waiting" },
+    { label: "Queue depth", value: String(waiting), unit: `${admitted} active` },
     { label: "Admission frontier", value: String(drop.admission_frontier), unit: "position" },
     { label: "Entries", value: String(drop.entries), unit: "joined" },
-    { label: "Price", value: money(drop.unit_price_minor, drop.currency), unit: "per unit" },
+    { label: "Committed", value: percent(committed), unit: `${drop.units_confirmed + drop.units_held}/${drop.units_total} units` },
+    { label: "Price", value: money(drop.unit_price_minor, drop.currency), unit: `TTL ${drop.hold_ttl_seconds}s` },
     { label: "Window closes", value: clock(drop.window_closes_at), unit: "local time" },
   ];
   return (
-    <dl className="kpis">
-      {items.map((item) => (
-        <div key={item.label} className="kpi">
-          <dt>{item.label}</dt>
-          <dd>
-            <span className="num">{item.value}</span> <span className="muted small">{item.unit}</span>
-          </dd>
+    <section className="status-block" aria-labelledby="drop-status-heading">
+      <div className="panel drop-banner">
+        <div className="drop-title-row">
+          <div>
+            <p className="muted small">Active drop</p>
+            <h2 id="drop-status-heading" className="drop-name">{drop.name}</h2>
+          </div>
+          <span className={`chip phase-${drop.phase}`}>{phaseLabel(drop.phase)}</span>
         </div>
-      ))}
-    </dl>
+        <p className="muted small drop-meta">
+          ID <span className="mono">{drop.drop_id}</span> · Opens <span className="num">{clock(drop.opens_at)}</span> · Hold TTL <span className="num">{drop.hold_ttl_seconds} s</span>
+        </p>
+      </div>
+      <dl className="kpis" aria-label="Drop status metrics">
+        {items.map((item) => (
+          <div key={item.label} className="kpi">
+            <dt>{item.label}</dt>
+            <dd>
+              <span className="num">{item.value}</span> <span className="muted small">{item.unit}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
