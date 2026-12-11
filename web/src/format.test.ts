@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitmentOf, hexToBytes, money, percent, tally } from "./format";
+import { clock, commitmentOf, hexToBytes, money, percent, secondsUntil, signedPoints, tally } from "./format";
 
 describe("format", () => {
   it("formats minor units as currency", () => {
@@ -8,6 +8,20 @@ describe("format", () => {
 
   it("formats shares as percentages with one decimal", () => {
     expect(percent(0.3333)).toBe("33.3%");
+  });
+
+  it("formats signed percentage point deltas cleanly", () => {
+    expect(signedPoints(0.5795)).toBe("+58.0 pp");
+    expect(signedPoints(-0.0045)).toBe("-0.4 pp");
+    expect(signedPoints(0.0001)).toBe("0.0 pp");
+  });
+
+  it("computes clamped seconds remaining and null clock fallback", () => {
+    const base = Date.parse("2030-01-01T00:00:00Z");
+    expect(secondsUntil("2030-01-01T00:01:30Z", base)).toBe(90);
+    expect(secondsUntil("2029-12-31T23:59:00Z", base)).toBe(0);
+    expect(secondsUntil(null, base)).toBeNull();
+    expect(clock(null)).toBe("none");
   });
 
   it("decodes hex into bytes", () => {
