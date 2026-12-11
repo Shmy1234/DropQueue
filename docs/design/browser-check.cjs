@@ -1,0 +1,238 @@
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { copyFile, mkdir } = require("node:fs/promises");
+const path = require("node:path");
+
+const sharedModules = process.env.DROPQUEUE_BROWSER_MODULES || path.resolve(__dirname, "../../../Forkcache/node_modules");
+const { chromium } = require(path.join(sharedModules, "playwright"));
+const axe = require.resolve(path.join(sharedModules, "axe-core/axe.min.js"));
+const base = process.env.DROPQUEUE_WEB_URL || "http://127.0.0.1:5188";
+const output = path.resolve(__dirname, "../../artifacts/design");
+const docsImages = path.resolve(__dirname, "../images");
+const updateReadmeShots = process.argv.includes("--update-readme-shots");
+const seed = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+const commitment = hash(seed);
+const entries = [
+  { customer_ref: "qa-entry-a", arrival: "lottery", position: 1, status: "holding", hold_state: "held", quantity: 1 },
+  { customer_ref: "qa-entry-b", arrival: "fifo", position: 2, status: "waiting", hold_state: null, quantity: null },
+];
+const drops = [
+  { drop_id: "qa-drop", name: "Operator test fixture" },
+  { drop_id: "qa-sealed", name: "Sealed test fixture" },
+];
+
+function boardFixture(id, revealed) {
+  return {
+    drop: {
+      ...drops.find((drop) => drop.drop_id === id),
+      units: entries.length,
+      units_total: entries.length,
+      units_available: revealed ? 1 : entries.length,
+      units_held: revealed ? 1 : 0,
+      units_confirmed: 0,
+      entries: revealed ? entries.length : 0,
+      unit_price_minor: 4900,
+      currency: "USD",
+      opens_at: "2030-01-01T15:00:00Z",
+      window_closes_at: "2030-01-01T15:02:00Z",
+      hold_ttl_seconds: 180,
+      seed_commitment: commitment,
+      seed: revealed ? seed.toString("hex") : null,
+      phase: revealed ? "fifo" : "scheduled",
+      admission_frontier: 1,
+    },
+    entries: revealed ? entries.map((entry) => ({
+      ...entry,
+      expires_at: entry.hold_state ? new Date(Date.now() + 120_000).toISOString() : null,
+    })) : [],
+  };
+}
+
+async function auditPage(page, state, width, theme) {
+  await page.addScriptTag({ path: axe });
+  const violations = await page.evaluate(async () => {
+    const result = await window.axe.run();
+    return result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }));
+  });
+  assert.deepEqual(violations, [], `${state}, ${width}px, ${theme}: ${JSON.stringify(violations)}`);
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.equal(scrollWidth, width, `${state} has page overflow at ${width}px`);
+  console.log(`${state} | ${width}px ${theme} | axe clean, no page overflow`);
+}
+
+async function focused(locator) {
+  assert.equal(await locator.evaluate((node) => node === document.activeElement), true);
+}
+
+async function results(page, width, theme) {
+  await page.goto(`${base}/?tab=results`);
+  const meters = page.getByRole("meter");
+  await meters.first().waitFor();
+  assert.equal(await meters.count(), 6);
+  await auditPage(page, "Harness results", width, theme);
+  const shot = path.join(output, `results-${theme}-${width}.png`);
+  await page.screenshot({ path: shot, fullPage: true });
+  if (updateReadmeShots) {
+    if (width === 1440 && theme === "light") await copyFile(shot, path.join(docsImages, "results-light.png"));
+    if (width === 1440 && theme === "dark") await copyFile(shot, path.join(docsImages, "results-dark.png"));
+    if (width === 375 && theme === "dark") await copyFile(shot, path.join(docsImages, "results-mobile.png"));
+  }
+
+  let fail = true;
+  await page.route("**/data/fairness.json", (route) => fail ? route.fulfill({ status: 503 }) : route.continue());
+  const reload = page.getByRole("button", { name: "Reload reports" });
+  await reload.press("Enter");
+  await page.getByRole("alert").filter({ hasText: "Could not load fairness" }).waitFor();
+  assert.equal(await meters.count(), 6);
+  await focused(reload);
+  fail = false;
+  await reload.press("Enter");
+  await page.getByRole("alert").waitFor({ state: "hidden" });
+  await focused(reload);
+
+  const themeButton = page.getByRole("button", { name: /Switch to .* theme/ });
+  await themeButton.press("Enter");
+  await page.waitForFunction((previous) => document.documentElement.dataset.theme !== previous, theme);
+  await page.reload();
+  await meters.first().waitFor();
+  assert.notEqual(await page.locator("html").getAttribute("data-theme"), theme);
+  await themeButton.press("Enter");
+}
+
+async function live(page, width, theme) {
+  let listMode = "normal";
+  let proofMismatch = false;
+  let boardFail = false;
+  let auditFail = false;
+  await page.route("**/api/v1/drops**", async (route) => {
+    const [, id] = new URL(route.request().url()).pathname.split("/drops");
+    const [dropId, endpoint] = id.slice(1).split("/");
+    if (!dropId) {
+      if (listMode === "unreachable") return route.abort("failed");
+      if (listMode === "loading") {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return route.fulfill({ json: { drops: [] } });
+      }
+      return route.fulfill({ json: { drops: listMode === "empty" ? [] : drops } });
+    }
+    const revealed = dropId === drops[0].drop_id;
+    const board = boardFixture(dropId, revealed);
+    if (endpoint === "board") {
+      if (boardFail) return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+      if (proofMismatch) board.drop.seed_commitment = "0".repeat(64);
+      return route.fulfill({ json: board });
+    }
+    if (endpoint === "audit") {
+      if (auditFail) return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+      return route.fulfill({ json: {
+        drop_id: dropId, units_total: board.drop.units_total, available: board.drop.units_available,
+        held: board.drop.units_held, confirmed: 0, late_payments: 0, violations: [],
+      } });
+    }
+    assert.equal(endpoint, "proof");
+    return route.fulfill({ json: {
+      seed: seed.toString("hex"), seed_commitment: commitment,
+      lottery: [{ entry_id: entries[0].customer_ref, position: 1, ticket: hash(Buffer.concat([seed, Buffer.from(entries[0].customer_ref)])) }],
+    } });
+  });
+
+  await page.goto(base);
+  await page.getByRole("heading", { name: drops[0].name }).waitFor();
+  await page.getByText("SHA-256(seed) equals", { exact: false }).waitFor();
+  await page.locator(".inventory-source time").waitFor();
+  await page.locator(".audit-line time").waitFor();
+  await page.keyboard.press("Tab");
+  await focused(page.getByRole("link", { name: "Skip to content" }));
+  await page.keyboard.press("Enter");
+  await focused(page.getByRole("main"));
+
+  const liveTab = page.getByRole("tab", { name: "Live drop" });
+  const resultsTab = page.getByRole("tab", { name: "Harness results" });
+  await liveTab.press("End");
+  await focused(resultsTab);
+  await resultsTab.press("ArrowLeft");
+  await focused(liveTab);
+  assert.equal(await liveTab.getAttribute("aria-selected"), "true");
+
+  await page.getByRole("button", { name: "sold out 0" }).press("Enter");
+  await page.getByRole("button", { name: "Show all 2 entries" }).press("Enter");
+  await focused(page.getByRole("button", { name: "all 2", exact: true }));
+  const queue = page.getByRole("region", { name: "Queue entries, scrollable" });
+  await queue.focus();
+  if (width === 375) {
+    await queue.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Queue entries, scrollable"]').scrollLeft > 0);
+    await queue.press("ArrowLeft");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Queue entries, scrollable"]').scrollLeft === 0);
+  }
+
+  await page.locator("summary").filter({ hasText: "Proof: 1 lottery positions" }).press("Enter");
+  await page.locator("summary").filter({ hasText: "How lottery ranking works" }).press("Enter");
+  await page.getByRole("button", { name: "Rank by ticket" }).press("Enter");
+  await page.getByText("Ticket order: C, B, A").waitFor();
+  await page.getByRole("cell", { name: hash(Buffer.concat([seed, Buffer.from(entries[0].customer_ref)])) }).waitFor();
+  await auditPage(page, "Live proof and populated queue", width, theme);
+  await page.screenshot({ path: path.join(output, `live-fixture-${theme}-${width}.png`), fullPage: true });
+
+  boardFail = true;
+  auditFail = true;
+  await page.getByText("Connection lost, retrying").waitFor();
+  await page.getByText("Stale, retrying").waitFor();
+  await page.getByText("Audit refresh failed. Last available audit shown.", { exact: false }).waitFor();
+  await auditPage(page, "Stale board and audit notice", width, theme);
+  boardFail = false;
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await page.locator(".ticket").first().evaluate((ticket) => getComputedStyle(ticket).transitionDuration), "0s");
+  const picker = page.getByRole("combobox", { name: "Drop" });
+  await picker.selectOption(drops[1].drop_id);
+  await page.getByText("Seed sealed until the window closes").waitFor();
+  assert.equal(await page.getByRole("heading", { name: drops[0].name }).count(), 0);
+  await page.getByText("Audit unavailable.", { exact: false }).waitFor();
+  assert.equal(await page.getByText("Oversell = 0 units. Audit clean").count(), 0);
+  await page.getByText("Nobody has joined", { exact: false }).waitFor();
+  await auditPage(page, "Sealed seed and empty queue", width, theme);
+  auditFail = false;
+  proofMismatch = true;
+  await picker.selectOption(drops[0].drop_id);
+  await page.getByText("Commitment mismatch.", { exact: false }).waitFor();
+  listMode = "loading";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("Loading drops...").waitFor();
+  await page.getByRole("heading", { name: "No drops yet" }).waitFor();
+  await auditPage(page, "Empty drop list", width, theme);
+  listMode = "unreachable";
+  await page.reload();
+  await page.getByRole("heading", { name: "The service is not reachable" }).waitFor();
+  await auditPage(page, "Unreachable service", width, theme);
+  listMode = "normal";
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  await page.getByRole("heading", { name: drops[0].name }).waitFor();
+}
+
+async function main() {
+  await mkdir(output, { recursive: true });
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    for (const width of [1440, 375]) {
+      for (const theme of ["dark", "light"]) {
+        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
+        page.setDefaultTimeout(6000);
+        try {
+          await results(page, width, theme);
+          await live(page, width, theme);
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

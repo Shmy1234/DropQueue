@@ -101,5 +101,19 @@ describe("Results cards and fairness visualization", () => {
     expect(partialHtml).toContain("Requires PostgreSQL");
     expect(partialHtml).toContain("Fairness: latency advantage");
     expect(partialHtml).toContain("91.3%");
+
+    const errorHtml = renderToStaticMarkup(
+      <ResultsView
+        faults={null}
+        load={null}
+        fairness={FAIRNESS_REPORT}
+        ready={true}
+        failedReports={["fairness"]}
+        onRefresh={() => undefined}
+      />,
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain("Could not load fairness");
+    expect(errorHtml).toContain("91.3%");
   });
 });

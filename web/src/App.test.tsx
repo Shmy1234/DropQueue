@@ -122,6 +122,21 @@ describe("App shell and live board components", () => {
     expect(badHtml).toContain("1 audit violations");
     expect(badHtml).toContain('role="alert"');
     expect(badHtml).toContain("unit oversold");
+
+    const staleHtml = renderToStaticMarkup(
+      <Inventory
+        drop={SAMPLE_DROP}
+        audit={cleanAudit}
+        auditError={new ApiError(503, "unavailable")}
+        boardError={new ApiError(0, "unreachable")}
+        receivedAt="2030-01-01T15:02:30Z"
+        auditReceivedAt="2030-01-01T15:02:28Z"
+      />,
+    );
+    expect(staleHtml).toContain('dateTime="2030-01-01T15:02:30Z"');
+    expect(staleHtml).toContain('dateTime="2030-01-01T15:02:28Z"');
+    expect(staleHtml).toContain("Stale, retrying");
+    expect(staleHtml).toContain("Audit refresh failed. Last available audit shown.");
   });
 
   it("renders lottery commitment in both sealed and revealed states", () => {
@@ -133,6 +148,9 @@ describe("App shell and live board components", () => {
     const revealedHtml = renderToStaticMarkup(<Lottery drop={SAMPLE_DROP} />);
     expect(revealedHtml).toContain("Seed revealed");
     expect(revealedHtml).toContain(SAMPLE_DROP.seed ?? "");
+    expect(revealedHtml).toContain("How lottery ranking works");
+    expect(revealedHtml).toContain("Rank by ticket");
+    expect(revealedHtml).toContain("Arrival order: A, B, C");
   });
 
   it("renders queue entries, empty queue state, and filtered empty state recovery", () => {
