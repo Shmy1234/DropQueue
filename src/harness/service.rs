@@ -35,9 +35,8 @@ pub fn hex(bytes: &[u8]) -> String {
     })
 }
 
-#[allow(clippy::cast_precision_loss)]
 pub fn as_f64(value: u128) -> f64 {
-    value as f64
+    value.to_string().parse().unwrap_or(f64::MAX)
 }
 
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Vec<u8> {
