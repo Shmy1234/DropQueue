@@ -20,7 +20,11 @@ pub struct Claims {
 }
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+    if !text.len().is_multiple_of(2)
+        || !text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    {
         return None;
     }
     (0..text.len())
@@ -97,6 +101,15 @@ mod tests {
         assert_eq!(tokens.verify(&token, start).ok(), Some(claims()));
         let later = start + dropqueue_app::time::Duration::seconds(24 * 3600);
         assert!(tokens.verify(&token, later).is_err());
+    }
+
+    #[test]
+    fn upper_case_variants_of_a_valid_token_are_refused() {
+        let start = OffsetDateTime::from_unix_timestamp(1_893_456_060)
+            .unwrap_or(OffsetDateTime::UNIX_EPOCH);
+        let tokens = Tokens::new("secret");
+        let token = tokens.issue(&claims(), start);
+        assert!(tokens.verify(&token.to_uppercase(), start).is_err());
     }
 
     #[test]
