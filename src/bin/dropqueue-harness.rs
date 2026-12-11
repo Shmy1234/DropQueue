@@ -29,18 +29,86 @@ fn run(arguments: &[String]) -> Result<(), String> {
     match command.as_str() {
         "faults" => faults(&options),
         "fairness" => fairness(&options),
+        "load" => load(&options),
         other => Err(format!("command {other} is not available yet")),
     }
 }
 
+fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Runtime::new().map_err(|error| error.to_string())
+}
+
+fn required<'a>(options: &'a Options, name: &str) -> Result<&'a str, String> {
+    options
+        .text(name)
+        .ok_or_else(|| format!("option --{name} is required"))
+}
+
 fn faults(options: &Options) -> Result<(), String> {
-    if !options.plan_only {
-        return Err("fault runs are not available yet; use --plan-only".to_owned());
+    let seeds: Vec<u64> = options
+        .seeds()
+        .map_err(|error| error.to_string())?
+        .collect();
+    if options.plan_only {
+        for seed in seeds {
+            println!("{}", plan_line(seed));
+        }
+        return Ok(());
     }
-    for seed in options.seeds().map_err(|error| error.to_string())? {
-        println!("{}", plan_line(seed));
+    let binary = required(options, "service-bin")?;
+    let database_url = required(options, "database-url")?;
+    let path = required(options, "report")?;
+    let results = runtime()?.block_on(async {
+        let mut results = Vec::new();
+        for seed in &seeds {
+            let plan = harness::plan::generate(*seed);
+            results.push(harness::faults::run_seed(*seed, &plan, binary, database_url).await?);
+            eprintln!("seed {seed} done");
+        }
+        Ok::<_, String>(results)
+    })?;
+    let mut report = envelope(
+        "faults",
+        "measured",
+        &seeds,
+        &serde_json::json!({ "seeds": seeds.len() }),
+        &current_git_commit(),
+        &machine_description(),
+    );
+    harness::faults::fill_report(&mut report, &results);
+    write(Path::new(path), &report).map_err(|error| error.to_string())
+}
+
+fn load(options: &Options) -> Result<(), String> {
+    let failed = |error: ArgsError| error.to_string();
+    let customers = options.number("customers").map_err(failed)?;
+    let units = options.number("units").map_err(failed)?;
+    let concurrency = options.number("concurrency").map_err(failed)?;
+    let binary = required(options, "service-bin")?;
+    let database_url = required(options, "database-url")?;
+    let path = required(options, "report")?;
+    let result = runtime()?.block_on(harness::load::run(
+        customers,
+        units,
+        concurrency,
+        binary,
+        database_url,
+    ))?;
+    let mut report = envelope(
+        "load",
+        "measured",
+        &[],
+        &serde_json::json!({ "customers": customers, "units": units, "concurrency": concurrency }),
+        &current_git_commit(),
+        &machine_description(),
+    );
+    if let (Some(target), Value::Object(body)) = (
+        report.as_object_mut(),
+        harness::load::report_body(&result, customers, units, concurrency),
+    ) {
+        target.extend(body);
     }
-    Ok(())
+    write(Path::new(path), &report).map_err(|error| error.to_string())
 }
 
 fn fairness(options: &Options) -> Result<(), String> {

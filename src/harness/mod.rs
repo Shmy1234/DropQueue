@@ -1,5 +1,9 @@
 pub mod args;
+pub mod audit;
 pub mod fairness;
+pub mod faults;
+pub mod load;
 pub mod plan;
 pub mod report;
 pub mod seeds;
+pub mod service;
