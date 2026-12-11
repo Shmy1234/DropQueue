@@ -6,20 +6,42 @@ use axum::http::{Request, StatusCode};
 use dropqueue_app::time::OffsetDateTime;
 use dropqueue_app::{
     Answer, AuditReport, Board, DropCreated, DropStatus, EntryView, HoldRequest, HoldView,
-    Idempotency, JoinRequest, Joined, ManualClock, NewDrop, PaymentEvent, Proof, Random, Render,
-    ReservationStore, StoreError, Stored, SystemClock, WebhookResult,
+    Idempotency, JoinRequest, Joined, ManualClock, NewDrop, PaymentEvent, Proof, Random, Refusal,
+    Render, ReservationStore, StoreError, Stored, SystemClock, WebhookResult,
 };
-use dropqueue_http::{AppState, OperatorKey, Tokens, router};
+use dropqueue_http::{AppState, Claims, OperatorKey, Tokens, router};
+use hmac::{Hmac, KeyInit, Mac};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use sha2::Sha256;
 use tower::ServiceExt;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const KEY: &str = "operator-key-for-tests";
+const SESSION_SECRET: &str = "session-secret-for-tests";
+const WEBHOOK_SECRET: &[u8] = b"webhook-secret-for-tests";
 
 struct FakeStore {
     reachable: bool,
+    join_count: i64,
+    drops: Option<Vec<(String, String)>>,
+    join_outcome: Option<Result<Joined, Refusal>>,
+    hold_outcome: Option<Result<HoldView, Refusal>>,
+    webhook_outcome: Option<Result<WebhookResult, Refusal>>,
+}
+
+impl FakeStore {
+    fn basic(reachable: bool) -> Self {
+        Self {
+            reachable,
+            join_count: 0,
+            drops: None,
+            join_outcome: None,
+            hold_outcome: None,
+            webhook_outcome: None,
+        }
+    }
 }
 
 fn down<T: Send>() -> std::future::Ready<Result<T, StoreError>> {
@@ -77,7 +99,7 @@ impl ReservationStore for FakeStore {
         &self,
         _: i64,
     ) -> impl std::future::Future<Output = Result<Vec<(String, String)>, StoreError>> + Send {
-        down()
+        std::future::ready(self.drops.clone().ok_or(StoreError))
     }
 
     fn count_join(
@@ -85,7 +107,11 @@ impl ReservationStore for FakeStore {
         _: String,
         _: OffsetDateTime,
     ) -> impl std::future::Future<Output = Result<i64, StoreError>> + Send {
-        down()
+        std::future::ready(if self.join_count > 0 {
+            Ok(self.join_count)
+        } else {
+            Err(StoreError)
+        })
     }
 
     fn join(
@@ -93,9 +119,10 @@ impl ReservationStore for FakeStore {
         _: Idempotency,
         _: JoinRequest,
         _: OffsetDateTime,
-        _: Render<Joined>,
+        render: Render<Joined>,
     ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
-        down()
+        let result = self.join_outcome.clone().map(|outcome| render(&outcome));
+        std::future::ready(result.ok_or(StoreError))
     }
 
     fn entry(
@@ -111,9 +138,10 @@ impl ReservationStore for FakeStore {
         _: Idempotency,
         _: HoldRequest,
         _: OffsetDateTime,
-        _: Render<HoldView>,
+        render: Render<HoldView>,
     ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
-        down()
+        let result = self.hold_outcome.clone().map(|outcome| render(&outcome));
+        std::future::ready(result.ok_or(StoreError))
     }
 
     fn hold_status(
@@ -131,18 +159,20 @@ impl ReservationStore for FakeStore {
         _: String,
         _: String,
         _: OffsetDateTime,
-        _: Render<HoldView>,
+        render: Render<HoldView>,
     ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
-        down()
+        let result = self.hold_outcome.clone().map(|outcome| render(&outcome));
+        std::future::ready(result.ok_or(StoreError))
     }
 
     fn payment(
         &self,
         _: PaymentEvent,
         _: OffsetDateTime,
-        _: Render<WebhookResult>,
+        render: Render<WebhookResult>,
     ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
-        down()
+        let result = self.webhook_outcome.clone().map(|outcome| render(&outcome));
+        std::future::ready(result.ok_or(StoreError))
     }
 }
 
@@ -154,10 +184,10 @@ impl Random for FixedRandom {
     }
 }
 
-fn app(reachable: bool, manual_clock: bool) -> Router {
+fn app_with_store(store: FakeStore, manual_clock: bool) -> Router {
     let manual = Arc::new(ManualClock::new());
     router(AppState {
-        store: Arc::new(FakeStore { reachable }),
+        store: Arc::new(store),
         clock: if manual_clock {
             manual.clone()
         } else {
@@ -166,10 +196,22 @@ fn app(reachable: bool, manual_clock: bool) -> Router {
         test_clock: manual_clock.then_some(manual as Arc<dyn dropqueue_app::SettableClock>),
         random: Arc::new(FixedRandom),
         operator_key: OperatorKey::new(KEY),
-        tokens: Tokens::new("session-secret-for-tests"),
-        webhook_secret: Arc::from(b"webhook-secret-for-tests".as_slice()),
+        tokens: Tokens::new(SESSION_SECRET),
+        webhook_secret: Arc::from(WEBHOOK_SECRET),
         join_rate_limit_per_minute: 30,
     })
+}
+
+fn app(reachable: bool, manual_clock: bool) -> Router {
+    app_with_store(FakeStore::basic(reachable), manual_clock)
+}
+
+fn sign_webhook(body: &str, timestamp: i64) -> Result<String, Box<dyn std::error::Error>> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(WEBHOOK_SECRET)?;
+    mac.update(format!("{timestamp}.").as_bytes());
+    mac.update(body.as_bytes());
+    let digest = hex::encode(mac.finalize().into_bytes());
+    Ok(format!("t={timestamp},v1={digest}"))
 }
 
 async fn send(
@@ -428,5 +470,330 @@ async fn a_failing_store_surfaces_as_the_unavailable_envelope() -> TestResult {
         (status, body["error"]["code"].as_str()),
         (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable"))
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn operator_routes_require_bearer_key_and_return_listed_drops() -> TestResult {
+    let mut store = FakeStore::basic(true);
+    store.drops = Some(vec![("drop-1".to_owned(), "Spring Sneaker".to_owned())]);
+    let router = app_with_store(store, true);
+
+    for path in [
+        "/v1/drops",
+        "/v1/drops/drop-1/audit",
+        "/v1/drops/drop-1/board",
+    ] {
+        let (status, body) = send(&router, "GET", path, None, String::new()).await?;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (StatusCode::UNAUTHORIZED, Some("unauthenticated"))
+        );
+    }
+
+    let auth = format!("Bearer {KEY}");
+    let (status, body) = send(&router, "GET", "/v1/drops", Some(&auth), String::new()).await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({ "drops": [{ "drop_id": "drop-1", "name": "Spring Sneaker" }] })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn drop_creation_validates_every_field_bound_and_rejects_unknown_fields() -> TestResult {
+    let router = app(true, true);
+    let bearer = format!("Bearer {KEY}");
+    let headers = [
+        ("authorization", bearer.as_str()),
+        ("idempotency-key", "drop-validate-01"),
+    ];
+    let long_name = "n".repeat(81);
+    let cases = [
+        (
+            json!({
+                "name": "", "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": long_name, "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": -1, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": 100, "currency": "usd",
+                "opens_at": "2030-01-01T00:01:00Z"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "not-a-timestamp"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z", "hold_ttl_seconds": 10
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z", "seed": "not-hex"
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+        (
+            json!({
+                "name": "ok", "units": 10, "unit_price_minor": 100, "currency": "USD",
+                "opens_at": "2030-01-01T00:01:00Z", "unexpected": true
+            }),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+    ];
+    for (payload, expected_status, expected_code) in cases {
+        let (status, body) =
+            post_json(&router, "/v1/drops", &headers, &payload.to_string()).await?;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (expected_status, Some(expected_code))
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn join_validates_key_customer_ref_enforces_rate_limit_and_issues_token() -> TestResult {
+    let mut limited = FakeStore::basic(true);
+    limited.join_count = 31;
+    let router = app_with_store(limited, true);
+    let (status, body) = post_json(
+        &router,
+        "/v1/drops/drop-1/entries",
+        &[],
+        r#"{"customer_ref":"alice"}"#,
+    )
+    .await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("idempotency_key_required"))
+    );
+
+    let key = [("idempotency-key", "join-key-001")];
+    let (status, body) = post_json(
+        &router,
+        "/v1/drops/drop-1/entries",
+        &key,
+        r#"{"customer_ref":"bad ref!"}"#,
+    )
+    .await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("validation_failed"))
+    );
+
+    let (status, body) = post_json(
+        &router,
+        "/v1/drops/drop-1/entries",
+        &key,
+        r#"{"customer_ref":"alice"}"#,
+    )
+    .await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
+    );
+
+    let mut ok_store = FakeStore::basic(true);
+    ok_store.join_count = 1;
+    ok_store.join_outcome = Some(Ok(Joined {
+        entry_id: "entry-42".to_owned(),
+        arrival: "lottery",
+    }));
+    let ok_router = app_with_store(ok_store, true);
+    let (status, body) = post_json(
+        &ok_router,
+        "/v1/drops/drop-1/entries",
+        &key,
+        r#"{"customer_ref":"alice"}"#,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["entry_id"].as_str(), Some("entry-42"));
+    assert_eq!(body["arrival"].as_str(), Some("lottery"));
+    let token = body["entry_token"].as_str().unwrap_or_default();
+    assert_eq!(
+        Tokens::new(SESSION_SECRET).verify(token, ManualClock::START),
+        Ok(Claims {
+            drop_id: "drop-1".to_owned(),
+            entry_id: "entry-42".to_owned(),
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn hold_and_release_verify_entry_token_key_and_surface_refusals() -> TestResult {
+    let mut store = FakeStore::basic(true);
+    store.hold_outcome = Some(Err(Refusal::NotAdmitted));
+    let router = app_with_store(store, true);
+
+    let token = Tokens::new(SESSION_SECRET).issue(
+        &Claims {
+            drop_id: "drop-1".to_owned(),
+            entry_id: "entry-1".to_owned(),
+        },
+        ManualClock::START,
+    );
+    let auth = format!("Bearer {token}");
+
+    let (status, body) = post_json(&router, "/v1/holds", &[], r#"{"quantity":1}"#).await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("unauthenticated"))
+    );
+
+    let (status, body) = post_json(
+        &router,
+        "/v1/holds",
+        &[("authorization", &auth)],
+        r#"{"quantity":1}"#,
+    )
+    .await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("idempotency_key_required"))
+    );
+
+    let headers = [
+        ("authorization", auth.as_str()),
+        ("idempotency-key", "hold-key-001"),
+    ];
+    let (status, body) = post_json(&router, "/v1/holds", &headers, r#"{"quantity":1}"#).await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("not_admitted"))
+    );
+
+    let (status, body) =
+        post_json(&router, "/v1/holds/h-1/release", &headers, r#"{"extra":1}"#).await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_request"))
+    );
+
+    let (status, body) = post_json(&router, "/v1/holds/h-1/release", &headers, "").await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("not_admitted"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn webhook_enforces_signature_freshness_and_payload_validation() -> TestResult {
+    let mut store = FakeStore::basic(true);
+    store.webhook_outcome = Some(Ok(WebhookResult {
+        event_id: "evt-1".to_owned(),
+        outcome: "confirmed",
+    }));
+    let router = app_with_store(store, true);
+    let now = ManualClock::START.unix_timestamp();
+
+    let valid_body = json!({
+        "event_id": "evt-1",
+        "type": "payment.succeeded",
+        "hold_id": "hold-1",
+        "amount_minor": 2500,
+        "currency": "USD"
+    })
+    .to_string();
+
+    let stale_sig = sign_webhook(&valid_body, now - 301)?;
+    let (status, _) = post_json(
+        &router,
+        "/v1/payments/webhook",
+        &[("dropqueue-signature", &stale_sig)],
+        &valid_body,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let future_sig = sign_webhook(&valid_body, now + 301)?;
+    let (status, _) = post_json(
+        &router,
+        "/v1/payments/webhook",
+        &[("dropqueue-signature", &future_sig)],
+        &valid_body,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let tampered_sig = sign_webhook(&valid_body, now)?;
+    let (status, _) = post_json(
+        &router,
+        "/v1/payments/webhook",
+        &[("dropqueue-signature", &tampered_sig)],
+        "{}",
+    )
+    .await?;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let bad_type_body = json!({
+        "event_id": "evt-1",
+        "type": "payment.refunded",
+        "hold_id": "hold-1",
+        "amount_minor": 2500,
+        "currency": "USD"
+    })
+    .to_string();
+    let bad_type_sig = sign_webhook(&bad_type_body, now)?;
+    let (status, body) = post_json(
+        &router,
+        "/v1/payments/webhook",
+        &[("dropqueue-signature", &bad_type_sig)],
+        &bad_type_body,
+    )
+    .await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("validation_failed"))
+    );
+
+    let ok_sig = sign_webhook(&valid_body, now)?;
+    let (status, body) = post_json(
+        &router,
+        "/v1/payments/webhook",
+        &[("dropqueue-signature", &ok_sig)],
+        &valid_body,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "event_id": "evt-1", "outcome": "confirmed" }));
     Ok(())
 }
