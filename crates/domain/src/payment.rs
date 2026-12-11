@@ -94,6 +94,29 @@ mod tests {
     -> Result<(), crate::MoneyError> {
         let outcome = decide_success(&hold(HoldState::Held)?, &payment(5000, "USD")?, DEADLINE);
         assert_eq!(outcome, SuccessOutcome::LatePayment);
+        let after = DEADLINE + time::Duration::nanoseconds(1);
+        assert_eq!(
+            decide_success(&hold(HoldState::Held)?, &payment(4999, "EUR")?, after),
+            SuccessOutcome::LatePayment
+        );
+        let one_ns_before = DEADLINE - time::Duration::nanoseconds(1);
+        assert_eq!(
+            decide_success(
+                &hold(HoldState::Held)?,
+                &payment(5000, "USD")?,
+                one_ns_before
+            ),
+            SuccessOutcome::Confirmed
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn confirmed_hold_reports_already_confirmed_even_after_deadline()
+    -> Result<(), crate::MoneyError> {
+        let after = DEADLINE + time::Duration::seconds(600);
+        let outcome = decide_success(&hold(HoldState::Confirmed)?, &payment(1, "EUR")?, after);
+        assert_eq!(outcome, SuccessOutcome::AlreadyConfirmed);
         Ok(())
     }
 

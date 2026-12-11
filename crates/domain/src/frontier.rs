@@ -51,6 +51,19 @@ mod tests {
             lapse_deadline(admitted, 120),
             datetime!(2030-01-01 0:02 UTC)
         );
+        assert_eq!(lapse_deadline(admitted, 0), admitted);
+    }
+
+    #[test]
+    fn zero_batch_admits_nobody_and_advance_saturates_at_max() {
+        let empty = AdmissionFrontier::new(0);
+        assert!(!empty.admits(0));
+        assert!(!empty.admits(1));
+        assert!(empty.advance().admits(1));
+
+        let max = AdmissionFrontier::new(u32::MAX);
+        assert_eq!(max.advance().value(), u32::MAX);
+        assert!(max.admits(u32::MAX));
     }
 
     proptest! {
