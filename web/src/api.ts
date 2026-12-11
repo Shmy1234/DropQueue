@@ -30,11 +30,11 @@ export const readAudit = (id: string) => request<Audit>(`/api/v1/drops/${id}/aud
 export const readProof = (id: string) => request<Proof>(`/api/v1/drops/${id}/proof`);
 
 export async function readReport<T>(name: string): Promise<T | null> {
-  try {
-    const response = await fetch(`/data/${name}.json`, { headers: { Accept: "application/json" } });
-    if (!response.ok) return null;
-    return (await response.json()) as T;
-  } catch {
-    return null;
-  }
+  const response = await fetch(`/data/${name}.json`, { headers: { Accept: "application/json" }, cache: "no-cache" });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+  if (response.headers.get("content-type")?.includes("text/html")) return null;
+  const report = await response.json() as T & { kind?: string } | null;
+  if (report?.kind !== name) throw new Error("The response did not contain the requested report.");
+  return report;
 }
