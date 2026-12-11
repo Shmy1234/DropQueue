@@ -100,4 +100,16 @@ mod tests {
     fn system_clock_is_after_the_manual_start() {
         assert!(SystemClock.now() > ManualClock::START - time::Duration::days(3650));
     }
+
+    #[test]
+    fn default_manual_clock_matches_start_and_advances_monotonically() {
+        let clock = ManualClock::default();
+        assert_eq!(clock.now(), ManualClock::START);
+        let t1 = datetime!(2030-01-01 0:05 UTC);
+        let t2 = datetime!(2030-01-01 0:10 UTC);
+        assert_eq!(clock.advance_to(t1), Ok(()));
+        assert_eq!(clock.advance_to(t2), Ok(()));
+        assert_eq!(clock.advance_to(t1), Err(ClockBackwards));
+        assert_eq!(clock.now(), t2);
+    }
 }

@@ -139,4 +139,34 @@ mod tests {
             assert!((share - 1.0 / 3.0).abs() < 0.001, "{group} {share}");
         }
     }
+
+    #[test]
+    fn mean_shares_and_report_helpers_handle_empty_and_multi_seed_inputs() {
+        assert_eq!(mean_shares(&[]), Shares([0.0, 0.0, 0.0]));
+        let pair = [Shares([0.9, 0.1, 0.0]), Shares([0.3, 0.4, 0.3])];
+        let averaged = mean_shares(&pair);
+        assert!((averaged.0[0] - 0.6).abs() < 1e-9);
+        assert!((averaged.0[1] - 0.25).abs() < 1e-9);
+        assert!((averaged.0[2] - 0.15).abs() < 1e-9);
+
+        let outcomes = [simulate(1, 300, 30), simulate(2, 300, 30)];
+        let json = win_share_json(&outcomes);
+        for policy in ["fifo", "lottery"] {
+            let sum: f64 = ["fast", "medium", "slow"]
+                .iter()
+                .map(|group| json[policy][group].as_f64().unwrap_or(0.0))
+                .sum();
+            assert!((sum - 1.0).abs() < 1e-9, "{policy} sum {sum}");
+        }
+
+        let single = population_json(1);
+        assert_eq!(single["fast"].as_f64(), Some(1.0));
+        assert_eq!(single["medium"].as_f64(), Some(0.0));
+        assert_eq!(single["slow"].as_f64(), Some(0.0));
+
+        let params = report_parameters(2000, 200);
+        assert_eq!(params["customers"].as_u64(), Some(2000));
+        assert_eq!(params["units"].as_u64(), Some(200));
+        assert_eq!(params["one_way_latency_ms"]["fast"].as_u64(), Some(10));
+    }
 }

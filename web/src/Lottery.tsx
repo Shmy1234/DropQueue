@@ -42,6 +42,11 @@ export function Lottery({ drop }: { drop: DropStatus }) {
           {check === "mismatch" && <span className="bad-text">Commitment mismatch. Do not trust this drop.</span>}
         </dd>
       </dl>
+      {revealed && proof.error && !proof.data && (
+        <p className="muted small" role="status">
+          Lottery proof could not be loaded ({proof.error.message}). Retrying automatically.
+        </p>
+      )}
       {revealed && proof.data && (
         <details>
           <summary>

@@ -97,6 +97,35 @@ mod tests {
         }
     }
 
+    #[test]
+    fn non_terminal_states_reject_out_of_order_transitions_and_track_slots() {
+        assert_eq!(EntryStatus::Waiting.place_hold(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Waiting.purchase(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Waiting.end_hold(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Waiting.lapse(), Err(IllegalTransition));
+
+        assert_eq!(EntryStatus::Admitted.admit(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Admitted.purchase(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Admitted.end_hold(), Err(IllegalTransition));
+        assert_eq!(
+            EntryStatus::Admitted.mark_sold_out(),
+            Err(IllegalTransition)
+        );
+
+        assert_eq!(EntryStatus::Holding.admit(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Holding.place_hold(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Holding.lapse(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Holding.mark_sold_out(), Err(IllegalTransition));
+        assert_eq!(EntryStatus::Holding.end_hold(), Ok(EntryStatus::Ended));
+
+        assert!(!EntryStatus::Waiting.occupies_admission_slot());
+        assert!(EntryStatus::Admitted.occupies_admission_slot());
+        assert!(EntryStatus::Holding.occupies_admission_slot());
+        assert!(!EntryStatus::Purchased.occupies_admission_slot());
+        assert!(!EntryStatus::Ended.occupies_admission_slot());
+        assert!(!EntryStatus::SoldOut.occupies_admission_slot());
+    }
+
     proptest! {
         #[test]
         fn an_entry_frees_its_admission_slot_at_most_once(

@@ -74,6 +74,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn identical_time_and_kind_break_ties_by_key_and_handle_empty_input() {
+        let (due, later) = due_in_order(Vec::<Due<u8>>::new(), START);
+        assert_eq!(due, Vec::new());
+        assert_eq!(later, Vec::new());
+
+        let pending = vec![
+            item(10, DueKind::HoldExpiry, 9),
+            item(10, DueKind::HoldExpiry, 2),
+            item(10, DueKind::HoldExpiry, 5),
+        ];
+        let (due, later) = due_in_order(pending, START + Duration::seconds(10));
+        let keys: Vec<_> = due.iter().map(|entry| entry.key).collect();
+        assert_eq!(keys, [2, 5, 9]);
+        assert_eq!(later, Vec::new());
+    }
+
     fn arbitrary_item() -> impl Strategy<Value = Due<u8>> {
         (0_i64..100, 0_u8..3, any::<u8>()).prop_map(|(seconds, kind, key)| {
             let kind =

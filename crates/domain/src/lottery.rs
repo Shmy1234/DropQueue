@@ -105,6 +105,28 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn empty_and_single_entry_rankings_are_well_defined() -> TestResult {
+        let s = seed()?;
+        let empty: Vec<(u32, CustomerRef)> = Vec::new();
+        assert_eq!(rank(&s, empty), Vec::new());
+        let single = vec![(42_u32, reference("solo-user")?)];
+        let ranked = rank(&s, single);
+        assert_eq!(ranked.len(), 1);
+        assert_eq!(ranked[0].0, 42);
+        assert_eq!(ranked[0].1, ticket(&s, &reference("solo-user")?));
+        Ok(())
+    }
+
+    #[test]
+    fn distinct_seeds_change_ticket_for_same_customer() -> TestResult {
+        let customer = reference("alice")?;
+        let first = Seed::from_bytes([1_u8; 32]);
+        let second = Seed::from_bytes([2_u8; 32]);
+        assert_ne!(ticket(&first, &customer), ticket(&second, &customer));
+        Ok(())
+    }
+
     proptest! {
         #[test]
         fn ranking_ignores_input_order(
@@ -121,6 +143,25 @@ mod tests {
             let mut backward = forward.clone();
             backward.reverse();
             prop_assert_eq!(rank(&seed, forward), rank(&seed, backward));
+        }
+
+        #[test]
+        fn ranking_outputs_monotonically_sorted_tickets_and_preserves_count(
+            names in prop::collection::hash_set("[a-z0-9._-]{1,20}", 0..40)
+                .prop_map(|set| set.into_iter().collect::<Vec<_>>()),
+            seed_bytes in any::<[u8; 32]>(),
+        ) {
+            let seed = Seed::from_bytes(seed_bytes);
+            let mut entries = Vec::new();
+            for (index, name) in names.iter().enumerate() {
+                let parsed = reference(name).map_err(|e| TestCaseError::fail(e.to_string()))?;
+                entries.push((index, parsed));
+            }
+            let ranked = rank(&seed, entries);
+            prop_assert_eq!(ranked.len(), names.len());
+            for pair in ranked.windows(2) {
+                prop_assert!(pair[0].1 <= pair[1].1);
+            }
         }
     }
 }

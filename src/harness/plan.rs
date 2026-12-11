@@ -190,4 +190,46 @@ mod tests {
         assert!((0.07..0.13).contains(&share), "late share {share}");
         Ok(())
     }
+
+    #[test]
+    fn plan_line_digest_matches_plan_and_entities_are_unique_and_sorted() -> Result<(), String> {
+        let raw = plan_line(42);
+        let parsed: Value = serde_json::from_str(&raw).map_err(|err| err.to_string())?;
+        assert_eq!(parsed["seed"].as_u64(), Some(42));
+        assert_eq!(
+            parsed["digest"].as_str(),
+            Some(digest(&parsed["plan"]).as_str())
+        );
+
+        let seed_hex = parsed["plan"]["drop"]["seed"]
+            .as_str()
+            .ok_or("missing drop seed")?;
+        assert!(dropqueue_domain::Seed::parse(seed_hex).is_ok());
+
+        let kills: Vec<u64> = array(&parsed["plan"], "kills")?
+            .iter()
+            .filter_map(Value::as_u64)
+            .collect();
+        for pair in kills.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "kills not strictly increasing: {kills:?}"
+            );
+        }
+
+        let customers = array(&parsed["plan"], "customers")?;
+        let refs: std::collections::BTreeSet<&str> = customers
+            .iter()
+            .filter_map(|customer| customer["ref"].as_str())
+            .collect();
+        assert_eq!(refs.len(), customers.len());
+
+        let webhooks = array(&parsed["plan"], "webhooks")?;
+        let event_ids: std::collections::BTreeSet<&str> = webhooks
+            .iter()
+            .filter_map(|event| event["event_id"].as_str())
+            .collect();
+        assert_eq!(event_ids.len(), webhooks.len());
+        Ok(())
+    }
 }

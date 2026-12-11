@@ -165,3 +165,60 @@ pub struct Board {
     pub status: DropStatus,
     pub entries: Vec<BoardEntry>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::macros::datetime;
+
+    #[test]
+    fn window_closes_at_adds_lottery_window_seconds() -> Result<(), dropqueue_domain::MoneyError> {
+        let base = datetime!(2030-01-01 12:00 UTC);
+        let settings = DropSettings {
+            name: "test".to_owned(),
+            units: 10,
+            unit_price_minor: 1000,
+            currency: Currency::parse("USD")?,
+            opens_at: base,
+            lottery_window_seconds: 120,
+            hold_ttl_seconds: 180,
+            admission_ttl_seconds: 120,
+            max_units_per_customer: 2,
+            admission_batch: 10,
+        };
+        assert_eq!(settings.window_closes_at(), datetime!(2030-01-01 12:02 UTC));
+        let immediate = DropSettings {
+            lottery_window_seconds: 0,
+            ..settings
+        };
+        assert_eq!(immediate.window_closes_at(), base);
+        Ok(())
+    }
+
+    #[test]
+    fn unit_counts_exhausted_only_when_no_available_or_held_remain() {
+        let confirmed_all = UnitCounts {
+            total: 10,
+            available: 0,
+            held: 0,
+            confirmed: 10,
+        };
+        assert!(confirmed_all.exhausted());
+
+        let still_held = UnitCounts {
+            total: 10,
+            available: 0,
+            held: 1,
+            confirmed: 9,
+        };
+        assert!(!still_held.exhausted());
+
+        let still_available = UnitCounts {
+            total: 10,
+            available: 1,
+            held: 0,
+            confirmed: 9,
+        };
+        assert!(!still_available.exhausted());
+    }
+}
