@@ -30,6 +30,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
         "faults" => faults(&options),
         "fairness" => fairness(&options),
         "load" => load(&options),
+        "demo" => demo(&options),
         other => Err(format!("command {other} is not available yet")),
     }
 }
@@ -140,4 +141,20 @@ fn add_shares(report: &mut Value, customers: u32, outcomes: &[Outcome]) {
     report["units"] = report["parameters"]["units"].clone();
     report["population_share"] = population_json(customers);
     report["win_share"] = win_share_json(outcomes);
+}
+
+fn demo(options: &Options) -> Result<(), String> {
+    let failed = |error: ArgsError| error.to_string();
+    let seed = u64::from(options.number("seed").map_err(failed)?);
+    let customers = options.number("customers").map_err(failed)?;
+    let units = options.number("units").map_err(failed)?;
+    let secret = |name: &str| std::env::var(name).map_err(|_| format!("{name} must be set"));
+    let target = harness::demo::Target {
+        base: required(options, "service-url")?.to_owned(),
+        operator_key: secret("OPERATOR_API_KEY")?,
+        webhook_secret: secret("PAYMENT_WEBHOOK_SECRET")?,
+    };
+    let summary = runtime()?.block_on(harness::demo::run(&target, seed, customers, units))?;
+    println!("{summary}");
+    Ok(())
 }

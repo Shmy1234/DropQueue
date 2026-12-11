@@ -54,9 +54,38 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Vec<u8> {
 }
 
 pub fn signature_header(body: &str, unix_seconds: i64) -> String {
+    signature_header_with(WEBHOOK_SECRET, body, unix_seconds)
+}
+
+pub fn signature_header_with(secret: &str, body: &str, unix_seconds: i64) -> String {
     let signed = format!("{unix_seconds}.{body}");
-    let digest = hmac_sha256(WEBHOOK_SECRET.as_bytes(), signed.as_bytes());
+    let digest = hmac_sha256(secret.as_bytes(), signed.as_bytes());
     format!("t={unix_seconds},v1={}", hex(&digest))
+}
+
+pub fn rfc3339_utc(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400);
+    let within = unix_seconds.rem_euclid(86_400);
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        within / 3600,
+        (within / 60) % 60,
+        within % 60
+    )
 }
 
 pub struct Service {
@@ -217,6 +246,13 @@ mod tests {
     fn times_roll_over_into_the_next_day() {
         assert_eq!(at(60), "2030-01-01T00:01:00Z");
         assert_eq!(at(86_400 + 3_661), "2030-01-02T01:01:01Z");
+    }
+
+    #[test]
+    fn civil_dates_are_formatted_from_unix_seconds() {
+        assert_eq!(rfc3339_utc(START_UNIX), "2030-01-01T00:00:00Z");
+        assert_eq!(rfc3339_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(rfc3339_utc(1_709_164_800), "2024-02-29T00:00:00Z");
     }
 
     #[test]
