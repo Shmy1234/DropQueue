@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readReport } from "./api";
 import { percent, signedPoints } from "./format";
 import type { FairnessReport, FaultsReport, LoadReport, ReportEnvelope, Shares } from "./types";
@@ -81,10 +81,10 @@ export function LoadCard({ report }: { report: LoadReport | null }) {
           <caption>Hold latency (milliseconds), {report.customers} customers at concurrency {report.concurrency}</caption>
           <thead>
             <tr>
-              <th scope="col">p50</th>
-              <th scope="col">p95</th>
-              <th scope="col">p99</th>
-              <th scope="col">errors</th>
+              <th scope="col" className="num">p50</th>
+              <th scope="col" className="num">p95</th>
+              <th scope="col" className="num">p99</th>
+              <th scope="col" className="num">errors</th>
             </tr>
           </thead>
           <tbody>
@@ -119,7 +119,12 @@ function ShareBars({
 }) {
   return (
     <figure className="bars">
-      <figcaption>{title}</figcaption>
+      <figcaption><span className={`series-key bar-fill-${tone}`} aria-hidden="true" />{title}</figcaption>
+      <div className="bar-row scale-row" aria-hidden="true">
+        <span>Latency group</span>
+        <span className="bar-scale"><span>0%</span><span>50%</span><span>100%</span></span>
+        <span>Win share</span>
+      </div>
       {GROUPS.map((group) => {
         const share = shares[group];
         const target = population[group];
@@ -168,26 +173,23 @@ export function FairnessCard({ report }: { report: FairnessReport | null }) {
   return (
     <>
       <p className="headline">
-        Share of units won by latency group across <span className="num">{report.customers}</span> customers competing for <span className="num">{report.units}</span> units. Vertical markers show each group's arrival share.
+        Across <span className="num">{report.seeds.length}</span> seeds, <span className="num">{report.customers.toLocaleString("en-US")}</span> simulated customers competed for <span className="num">{report.units}</span> units per seed. The bars show each latency group’s share of units won.
       </p>
       <dl className="fairness-summary" aria-label="Fairness summary metrics">
         <div className="fairness-stat">
-          <dt>FIFO fast-group win share</dt>
-          <dd className="num">{percent(fifoFast)}</dd>
-          <span className="muted small num">{signedPoints(fifoFast - arrivalFast)} vs arrivals</span>
+          <dt>Fast group · FIFO</dt>
+          <dd><strong className="num">{percent(fifoFast)}</strong><span className="muted small num">{signedPoints(fifoFast - arrivalFast)} vs arrivals</span></dd>
         </div>
         <div className="fairness-stat">
-          <dt>Lottery fast-group win share</dt>
-          <dd className="num ok-text">{percent(lotteryFast)}</dd>
-          <span className="muted small num">{signedPoints(lotteryFast - arrivalFast)} vs arrivals</span>
+          <dt>Fast group · Lottery</dt>
+          <dd><strong className="num">{percent(lotteryFast)}</strong><span className="muted small num">{signedPoints(lotteryFast - arrivalFast)} vs arrivals</span></dd>
         </div>
         <div className="fairness-stat">
           <dt>Max lottery drift</dt>
-          <dd className="num">{percent(maxLotteryDrift)}</dd>
-          <span className="muted small">across 3 latency tiers ({report.seeds.length} seeds)</span>
+          <dd><strong className="num">{percent(maxLotteryDrift)}</strong><span className="muted small">across {GROUPS.length} latency groups</span></dd>
         </div>
       </dl>
-      <div className="two">
+      <div className="two fairness-comparison">
         <ShareBars title="First come first served" tone="skew" shares={report.win_share.fifo} population={report.population_share} />
         <ShareBars title="Lottery window" tone="fair" shares={report.win_share.lottery} population={report.population_share} />
       </div>
@@ -205,55 +207,57 @@ export interface ResultsViewProps {
   fairness: FairnessReport | null;
   ready: boolean;
   onRefresh?: () => void;
+  failedReports?: string[];
 }
 
-export function ResultsView({ faults, load, fairness, ready, onRefresh }: ResultsViewProps) {
-  if (!ready) {
-    return (
-      <section className="panel loading-panel" role="status" aria-busy="true" aria-live="polite">
-        <p className="muted">Loading harness reports...</p>
-        <div className="skeleton-grid" aria-hidden="true">
-          <span className="skeleton-card" />
-          <span className="skeleton-card" />
-        </div>
-      </section>
-    );
-  }
+export function ResultsView({ faults, load, fairness, ready, onRefresh, failedReports = [] }: ResultsViewProps) {
   return (
     <>
-      <div className="toolbar">
-        <p className="muted small toolbar-note">
-          Every report carries its provenance label (measured vs simulated) and commit hash.
-        </p>
+      <div className="view-heading">
+        <div>
+          <h2>Harness results</h2>
+          <p className="muted">Compare queue admission policies and inspect recorded service runs.</p>
+        </div>
         {onRefresh && (
-          <button type="button" className="secondary" onClick={onRefresh}>
-            Reload reports
+          <button type="button" className="secondary" aria-disabled={!ready} onClick={ready ? onRefresh : undefined}>
+            {ready ? "Reload reports" : "Loading reports…"}
           </button>
         )}
       </div>
-      <div className="results">
-        <section className="panel wide" aria-labelledby="fair-title">
+      {!ready && <p className="sr-only" role="status">Loading harness reports...</p>}
+      {ready && failedReports.length > 0 && (
+        <p className="panel problem report-error" role="alert">
+          Could not load {failedReports.join(", ")}. Reload reports to try again. Any previous results are still shown.
+        </p>
+      )}
+      {!ready && !fairness && !faults && !load ? (
+        <section className="panel loading-panel" aria-busy="true">
+          <p className="muted">Loading harness reports...</p>
+          <div className="skeleton-grid" aria-hidden="true"><span className="skeleton-card" /><span className="skeleton-card" /></div>
+        </section>
+      ) : <div className="results" aria-busy={!ready}>
+        <section className="panel fairness-panel wide" aria-labelledby="fair-title">
           <div className="panel-head">
-            <h2 id="fair-title">Fairness: latency advantage</h2>
+            <h3 id="fair-title">Fairness: latency advantage</h3>
             {fairness && <span className={`chip chip-${fairness.label}`}>{fairness.label}</span>}
           </div>
-          <FairnessCard report={fairness} />
+          {fairness || !failedReports.includes("fairness") ? <FairnessCard report={fairness} /> : <p className="empty">Fairness report unavailable.</p>}
         </section>
         <section className="panel" aria-labelledby="faults-title">
           <div className="panel-head">
-            <h2 id="faults-title">Correctness under injected faults</h2>
+            <h3 id="faults-title">Correctness under injected faults</h3>
             {faults ? <span className={`chip chip-${faults.label}`}>{faults.label}</span> : <span className="chip chip-muted">Requires PostgreSQL</span>}
           </div>
-          <FaultsCard report={faults} />
+          {faults || !failedReports.includes("faults") ? <FaultsCard report={faults} /> : <p className="empty">Fault report unavailable.</p>}
         </section>
         <section className="panel" aria-labelledby="load-title">
           <div className="panel-head">
-            <h2 id="load-title">Load smoke test</h2>
+            <h3 id="load-title">Load smoke test</h3>
             {load ? <span className={`chip chip-${load.label}`}>{load.label}</span> : <span className="chip chip-muted">Requires PostgreSQL</span>}
           </div>
-          <LoadCard report={load} />
+          {load || !failedReports.includes("load") ? <LoadCard report={load} /> : <p className="empty">Load report unavailable.</p>}
         </section>
-      </div>
+      </div>}
     </>
   );
 }
@@ -263,24 +267,39 @@ export function Results() {
   const [load, setLoad] = useState<LoadReport | null>(null);
   const [fairness, setFairness] = useState<FairnessReport | null>(null);
   const [ready, setReady] = useState(false);
+  const [failedReports, setFailedReports] = useState<string[]>([]);
+  const latestRequest = useRef(0);
+  const mounted = useRef(true);
 
   const fetchReports = useCallback(() => {
+    const requestId = latestRequest.current + 1;
+    latestRequest.current = requestId;
     setReady(false);
-    void Promise.all([
+    void Promise.allSettled([
       readReport<FaultsReport>("faults"),
       readReport<LoadReport>("load"),
       readReport<FairnessReport>("fairness"),
     ]).then(([a, b, c]) => {
-      setFaults(a);
-      setLoad(b);
-      setFairness(c);
+      if (!mounted.current || latestRequest.current !== requestId) return;
+      if (a.status === "fulfilled") setFaults(a.value);
+      if (b.status === "fulfilled") setLoad(b.value);
+      if (c.status === "fulfilled") setFairness(c.value);
+      setFailedReports([
+        ...(a.status === "rejected" ? ["faults"] : []),
+        ...(b.status === "rejected" ? ["load"] : []),
+        ...(c.status === "rejected" ? ["fairness"] : []),
+      ]);
       setReady(true);
     });
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     fetchReports();
+    return () => {
+      mounted.current = false;
+    };
   }, [fetchReports]);
 
-  return <ResultsView faults={faults} load={load} fairness={fairness} ready={ready} onRefresh={fetchReports} />;
+  return <ResultsView faults={faults} load={load} fairness={fairness} ready={ready} onRefresh={fetchReports} failedReports={failedReports} />;
 }
