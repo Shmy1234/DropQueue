@@ -45,4 +45,23 @@ mod tests {
     fn ids_are_formatted_as_version_four_uuids() {
         assert_eq!(new_id(&Fixed), "ffffffff-ffff-4fff-bfff-ffffffffffff");
     }
+
+    struct Zeros;
+
+    impl Random for Zeros {
+        fn bytes(&self) -> [u8; 32] {
+            [0x00; 32]
+        }
+    }
+
+    #[test]
+    fn zero_bytes_still_set_uuid_version_and_variant_bits() {
+        assert_eq!(new_id(&Zeros), "00000000-0000-4000-8000-000000000000");
+    }
+
+    #[test]
+    fn to_hex_encodes_empty_and_mixed_bytes_in_lowercase() {
+        assert_eq!(to_hex(&[]), "");
+        assert_eq!(to_hex(&[0x00, 0x09, 0x0a, 0x5f, 0xff]), "00090a5fff");
+    }
 }
