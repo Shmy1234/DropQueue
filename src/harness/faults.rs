@@ -433,3 +433,76 @@ pub fn fill_report(report: &mut Value, results: &[RunResult]) {
         report["violation_rate_95_upper_bound"] = json!(3.0 / as_f64(runs as u128));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn totals_sums_counters_and_concatenates_recovery_samples() {
+        let first = RunResult {
+            kills: 2,
+            duplicate_deliveries: 5,
+            delayed_webhooks: 9,
+            late_webhooks: 1,
+            oversell: 0,
+            double_confirmation: 0,
+            idempotency_mismatch: 0,
+            lost_confirmation: 0,
+            recovery_ms: vec![40, 80],
+        };
+        let second = RunResult {
+            kills: 3,
+            duplicate_deliveries: 7,
+            delayed_webhooks: 11,
+            late_webhooks: 2,
+            oversell: 0,
+            double_confirmation: 0,
+            idempotency_mismatch: 1,
+            lost_confirmation: 0,
+            recovery_ms: vec![120],
+        };
+        let sum = totals(&[first, second]);
+        assert_eq!(sum.kills, 5);
+        assert_eq!(sum.duplicate_deliveries, 12);
+        assert_eq!(sum.delayed_webhooks, 20);
+        assert_eq!(sum.late_webhooks, 3);
+        assert_eq!(sum.idempotency_mismatch, 1);
+        assert_eq!(sum.recovery_ms, vec![40, 80, 120]);
+    }
+
+    #[test]
+    fn fill_report_records_upper_bound_only_when_violations_are_zero() {
+        let clean = vec![
+            RunResult {
+                kills: 1,
+                recovery_ms: vec![50, 100],
+                ..RunResult::default()
+            },
+            RunResult {
+                kills: 2,
+                recovery_ms: vec![150, 200],
+                ..RunResult::default()
+            },
+        ];
+        let mut clean_report = json!({});
+        fill_report(&mut clean_report, &clean);
+        assert_eq!(clean_report["runs"].as_u64(), Some(2));
+        assert_eq!(clean_report["injected"]["kills"].as_u64(), Some(3));
+        assert_eq!(clean_report["recovery_ms"]["p50"].as_u64(), Some(100));
+        assert_eq!(clean_report["recovery_ms"]["p95"].as_u64(), Some(200));
+        let bound = clean_report["violation_rate_95_upper_bound"]
+            .as_f64()
+            .unwrap_or(0.0);
+        assert!((bound - 1.5).abs() < 1e-9);
+
+        let dirty = vec![RunResult {
+            oversell: 1,
+            ..RunResult::default()
+        }];
+        let mut dirty_report = json!({});
+        fill_report(&mut dirty_report, &dirty);
+        assert!(dirty_report.get("violation_rate_95_upper_bound").is_none());
+        assert_eq!(dirty_report["violations"]["oversell"].as_u64(), Some(1));
+    }
+}

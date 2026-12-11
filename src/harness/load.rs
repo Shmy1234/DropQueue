@@ -234,3 +234,30 @@ pub fn report_body(result: &LoadResult, customers: u32, units: u32, concurrency:
         },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_body_computes_goodput_and_latency_percentiles() {
+        let result = LoadResult {
+            confirmed_units: 30,
+            elapsed: Duration::from_secs(2),
+            hold_micros: vec![10_000, 20_000, 30_000, 40_000, 50_000],
+            errors: 0,
+            oversell: 0,
+            double_confirmation: 0,
+            idempotency_mismatch: 0,
+            lost_confirmation: 0,
+        };
+        let body = report_body(&result, 300, 30, 32);
+        assert_eq!(body["customers"].as_u64(), Some(300));
+        assert_eq!(body["confirmed_units"].as_i64(), Some(30));
+        assert_eq!(body["goodput_units_per_second"].as_f64(), Some(15.0));
+        assert_eq!(body["latency_ms"]["hold"]["p50"].as_f64(), Some(30.0));
+        assert_eq!(body["latency_ms"]["hold"]["p95"].as_f64(), Some(50.0));
+        assert_eq!(body["latency_ms"]["hold"]["p99"].as_f64(), Some(50.0));
+        assert_eq!(body["errors"].as_u64(), Some(0));
+    }
+}
