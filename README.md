@@ -2,7 +2,12 @@
 
 Fault-tolerant reservation infrastructure for limited drops: a fair admission queue and a transactional reservation engine (Rust, Axum, PostgreSQL) that cannot oversell, even through retries, duplicate and late payment webhooks, and process kills.
 
-[screenshot: operator dashboard, live drop with inventory bar, audit chip and queue table]
+![Harness results view in light theme: FIFO vs lottery win share by latency group](docs/images/results-light.png)
+
+<p>
+  <img src="docs/images/results-dark.png" alt="Harness results view in dark theme" width="68%">
+  <img src="docs/images/results-mobile.png" alt="Harness results view at 375 px width" width="24%">
+</p>
 
 ## Problem
 When a limited drop opens, thousands of customers press "buy" in the same second. Typical systems sell more units than exist, confirm one payment twice, lose a paid order after a crash, or rank customers by network latency. Organizers cannot prove afterwards that the sale was correct or fair.
