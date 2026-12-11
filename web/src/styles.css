@@ -314,6 +314,74 @@ main {
   gap: 12px;
 }
 
+.drop-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.drop-picker select {
+  margin-left: 0;
+}
+
+.loading-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.loading-panel p {
+  margin: 0;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.skeleton-card,
+.skeleton-bar {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-card {
+  height: 58px;
+}
+
+.skeleton-bar {
+  height: 18px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.empty-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.empty-filter p {
+  margin: 0;
+}
+
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -700,11 +768,29 @@ td.num {
   .seg {
     transition: none;
   }
+
+  .skeleton-card,
+  .skeleton-bar {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {
-  main {
+  .top-inner {
     padding: 12px;
+  }
+
+  .top-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  main {
+    padding: 12px 12px 32px;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   }
 
   .facts {

@@ -84,7 +84,34 @@ export function Kpis({ board }: { board: Board }) {
   );
 }
 
-function Problem({ error, retry }: { error: Error; retry: () => void }) {
+export function LoadingBoard({ message }: { message: string }) {
+  return (
+    <section className="panel loading-panel" role="status" aria-busy="true" aria-live="polite">
+      <p className="muted">{message}</p>
+      <div className="skeleton-grid" aria-hidden="true">
+        <span className="skeleton-card" />
+        <span className="skeleton-card" />
+        <span className="skeleton-card" />
+      </div>
+      <span className="skeleton-bar" aria-hidden="true" />
+    </section>
+  );
+}
+
+export function EmptyDrops({ retry }: { retry: () => void }) {
+  return (
+    <section className="panel empty-state" aria-labelledby="empty-drops-title">
+      <h2 id="empty-drops-title">No drops yet</h2>
+      <p>Create one through the API, or run the seeded demo to watch a drop sell out with simulated customers.</p>
+      <pre className="mono">scripts/demo.ps1</pre>
+      <button type="button" className="secondary" onClick={retry}>
+        Check again
+      </button>
+    </section>
+  );
+}
+
+export function Problem({ error, retry }: { error: Error; retry: () => void }) {
   const unreachable = error instanceof ApiError && error.status === 0;
   const unauthorized = error instanceof ApiError && error.status === 401;
   return (
@@ -114,35 +141,29 @@ function Live() {
     if (chosen && drops.data && !drops.data.drops.some((item) => item.drop_id === chosen)) setChosen(null);
   }, [chosen, drops.data]);
 
-  if (drops.loading) return <p className="muted" role="status">Loading drops.</p>;
+  if (drops.loading) return <LoadingBoard message="Loading drops..." />;
   if (drops.error && !drops.data) return <Problem error={drops.error} retry={drops.retry} />;
   if (drops.data && drops.data.drops.length === 0) {
-    return (
-      <div className="panel empty-state">
-        <h2>No drops yet</h2>
-        <p>Create one through the API, or run the seeded demo to watch a drop sell out with simulated customers.</p>
-        <pre className="mono">scripts/demo.ps1</pre>
-      </div>
-    );
+    return <EmptyDrops retry={drops.retry} />;
   }
   return (
     <>
       <div className="toolbar">
-        <label>
-          Drop
-          <select value={active ?? ""} onChange={(event) => setChosen(event.target.value)}>
+        <div className="drop-picker">
+          <label htmlFor="drop-select">Drop</label>
+          <select id="drop-select" value={active ?? ""} onChange={(event) => setChosen(event.target.value)}>
             {drops.data?.drops.map((item) => (
               <option key={item.drop_id} value={item.drop_id}>
                 {item.name}
               </option>
             ))}
           </select>
-        </label>
+        </div>
         <span className={board.error ? "chip chip-bad" : "chip chip-live"} role="status">
           {board.error ? "Connection lost, retrying" : "Live, refreshing every 2 s"}
         </span>
       </div>
-      {board.loading && !board.data && <p className="muted" role="status">Loading drop.</p>}
+      {board.loading && !board.data && <LoadingBoard message="Loading drop board..." />}
       {board.error && !board.data && <Problem error={board.error} retry={board.retry} />}
       {board.data && (
         <>
