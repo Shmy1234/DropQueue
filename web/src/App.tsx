@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { ApiError, listDrops, readAudit, readBoard } from "./api";
 import { clock, money } from "./format";
 import { useNow, usePolling } from "./hooks";
@@ -6,15 +7,31 @@ import { Inventory } from "./Inventory";
 import { Lottery } from "./Lottery";
 import { Queue } from "./Queue";
 import { Results } from "./Results";
+import { TABS, nextTabForKey, readInitialTab, type Tab } from "./tabs";
+import { applyTheme, nextTheme, readInitialTheme, themeToggleLabel, type Theme } from "./theme";
 import type { Board } from "./types";
-
-type Tab = "live" | "results";
 
 function Logo() {
   return (
     <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="7" fill="var(--accent)" />
       <path d="M9 9h8a7 7 0 010 14H9z" fill="none" stroke="var(--on-accent)" strokeWidth="3" />
+    </svg>
+  );
+}
+
+function ThemeIcon({ theme }: { theme: Theme }) {
+  if (theme === "dark") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
     </svg>
   );
 }
@@ -116,28 +133,85 @@ function Live() {
   );
 }
 
-export function App() {
-  const [tab, setTab] = useState<Tab>("live");
+export interface AppProps {
+  initialTab?: Tab;
+  initialTheme?: Theme;
+}
+
+export function App({ initialTab, initialTheme }: AppProps = {}) {
+  const [tab, setTab] = useState<Tab>(() => initialTab ?? readInitialTab());
+  const [theme, setTheme] = useState<Theme>(() => initialTheme ?? readInitialTheme());
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ live: null, results: null });
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = nextTabForKey(tab, event.key);
+    if (!next) return;
+    event.preventDefault();
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
     <>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <header className="top">
-        <div className="brand">
-          <Logo />
-          <div>
-            <h1>DropQueue</h1>
-            <p className="muted small">Operator dashboard</p>
+        <div className="top-inner">
+          <div className="brand">
+            <Logo />
+            <div>
+              <h1>DropQueue</h1>
+              <p className="muted small">Operator dashboard</p>
+            </div>
+          </div>
+          <div className="top-controls">
+            <div className="tabs" role="tablist" aria-label="Dashboard views">
+              {TABS.map((item) => {
+                const selected = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    ref={(node) => {
+                      tabRefs.current[item.id] = node;
+                    }}
+                    id={`tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    className={selected ? "tab on" : "tab"}
+                    aria-selected={selected}
+                    aria-controls={`panel-${item.id}`}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setTab(item.id)}
+                    onKeyDown={handleTabKeyDown}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="theme-toggle"
+              aria-label={themeToggleLabel(theme)}
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme((current) => nextTheme(current))}
+            >
+              <ThemeIcon theme={theme} />
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
           </div>
         </div>
-        <nav aria-label="Views">
-          <button type="button" className={tab === "live" ? "tab on" : "tab"} aria-current={tab === "live"} onClick={() => setTab("live")}>
-            Live drop
-          </button>
-          <button type="button" className={tab === "results" ? "tab on" : "tab"} aria-current={tab === "results"} onClick={() => setTab("results")}>
-            Harness results
-          </button>
-        </nav>
       </header>
-      <main>{tab === "live" ? <Live /> : <Results />}</main>
+      <main id="main-content">
+        <div id={`panel-${tab}`} className="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
+          {tab === "live" ? <Live /> : <Results />}
+        </div>
+      </main>
     </>
   );
 }

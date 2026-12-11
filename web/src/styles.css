@@ -148,58 +148,113 @@ pre {
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
+}
+
 .top {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.top-inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  max-width: 1200px;
+  margin: 0 auto;
   padding: 12px 24px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .brand p {
   margin: 0;
 }
 
-nav {
+.top-controls {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
 }
 
 button,
 select {
   font: inherit;
   color: var(--text);
-  min-height: 32px;
+  min-height: 36px;
 }
 
 .tab,
 .filter {
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) - 2px);
   padding: 4px 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tab.on,
 .filter.on {
-  background: var(--surface-2);
+  background: var(--surface);
   border-color: var(--border);
   box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 600;
 }
 
 .tab:hover,
 .filter:hover {
+  background: var(--surface-3);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-3);
 }
 
 .primary {
@@ -207,25 +262,48 @@ select {
   color: var(--on-accent);
   border: 0;
   border-radius: var(--radius);
-  padding: 4px 16px;
+  padding: 6px 16px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.secondary:hover {
+  background: var(--surface-3);
 }
 
 select {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 8px;
+  padding: 4px 10px;
   margin-left: 8px;
+  max-width: 100%;
 }
 
 main {
-  display: grid;
-  gap: 16px;
   max-width: 1200px;
   margin: 0 auto;
   padding: 20px 24px 48px;
+}
+
+.tab-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tab-panel > * {
+  min-width: 0;
 }
 
 .toolbar {
