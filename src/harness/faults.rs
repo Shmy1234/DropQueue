@@ -50,6 +50,7 @@ struct Run {
     now: i64,
     operations: u32,
     kill_points: BTreeSet<u32>,
+    delivered: BTreeSet<String>,
     result: RunResult,
 }
 
@@ -159,6 +160,7 @@ pub async fn run_seed(seed: u64, plan: &Value, binary: &str, admin_url: &str) ->
         now: 0,
         operations: 0,
         kill_points,
+        delivered: BTreeSet::new(),
         result: RunResult::default(),
     };
     run.advance(0).await?;
@@ -357,12 +359,11 @@ async fn deliver_due(
         .partition(|item| item.at <= tick);
     *pending = later;
     due.sort_by(|left, right| (left.at, &left.event_id).cmp(&(right.at, &right.event_id)));
-    let mut seen_events = BTreeSet::new();
     for delivery in due {
         let Some(hold) = holds.get_mut(&delivery.hold) else {
             continue;
         };
-        if !seen_events.insert(delivery.event_id.clone()) {
+        if !run.delivered.insert(delivery.event_id.clone()) {
             run.result.duplicate_deliveries += 1;
         }
         run.result.delayed_webhooks += 1;
