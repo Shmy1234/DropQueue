@@ -1,37 +1,36 @@
-# PROGRESS
+# PROGRESS (rewrite each session; newest state only; under 60 lines)
 
 ## Current goal
-Finish the reservation workflow and recruiter demo on `agent/v1-finish`.
-Stopped before implementation: AGENTS.md requires stopping when baseline verification is red.
+v1 finish on `agent/v1-finish`: reservation workflow end to end, harness runs, dashboard, demo, README. Branch stacks on all open work (#24-#27, #29, #30); merge those first.
 
-## Existing work
-- HEAD: `df4da57` (service skeleton handoff); no branch or Git metadata changes made.
-- Existing uncommitted app models, expanded store port, randomness and response types remain intact.
-- Existing uncommitted database modules cover drops, entries, holds, payments, idempotency and settlement, but are not wired into PgStore.
-- COMMIT_PLAN.txt groups every file that was already changed at session start, followed by this handoff change.
-- Earlier stacked PRs #28, #23-#27, #29 and #30 are recorded in the previous PROGRESS.md revision; their current remote status was not checked.
+## What works (verified)
+- `./verify --fast` PASS locally (format, clippy, tests, docs, hygiene). `cargo test --workspace` passes locally: domain, app, http (validation, auth, signatures, tokens), harness unit tests, dashboard `npm test` (5 tests) and `npm run build`.
+- Dashboard (`web/`): rendered in the built-in browser against a throwaway mock API; live, results and empty/error states exist. Real fairness numbers shown (simulated, 30 seeds).
+- Harness: `fairness` run for real (FIFO fast group 91.3%, lottery 33.3%, simulated).
 
-## Measured baseline (2026-12-10)
-Command: `& 'C:\Program Files\Git\bin\bash.exe' ./verify --fast`
-Result: FAIL, before any source edits.
-Evidence: `artifacts/verify/20261210T234410Z/` (ignored local output).
-- docs: could not run; Python is unavailable in the verification shell.
-- hygiene: could not run; Python is unavailable in the verification shell.
-- rust-format: FAIL; existing app source needs formatting.
-- rust-lint: FAIL; `crates/app/src/random.rs:10` triggers clippy::format_collect.
-- rust-tests: FAIL to compile; PgStore implements none of the twelve new ReservationStore methods.
-- No tests passed in this run; acceptance, PostgreSQL integration, UI and demo behavior remain unverified.
-- `./verify --full` was not run after the failed baseline.
+## Written but NOT run against PostgreSQL (no local database; the tool run was refused)
+- `crates/db`: drops, join, lottery finalization, due transitions, holds, release, payments, idempotency, audit, board. Checked by `cargo build`/clippy only.
+- `tests/workflow.rs` (2 tests: lottery -> hold -> confirm -> expire -> audit; concurrent holds never oversell) runs only in CI with `DATABASE_URL`.
+- Harness `faults`, `load`, `demo` and `scripts/demo.ps1|sh`: compiled, never executed end to end. No faults or load report exists yet; the README says "not yet run".
+- Acceptance suite (31 tests, `#[ignore]`): never run; expect first-run failures to fix against the CI database.
 
-## Next work
-1. Resolve the baseline-stop requirement before resuming implementation.
-2. Complete and test the existing database adapter and HTTP reservation workflow.
-3. Complete real-process fault/load runs; preserve injected time, randomness and transaction boundaries.
-4. Build the results dashboard, seeded one-command demo and recruiter README from reproducible outputs.
-5. Run full verification and owner-activated acceptance tests against PostgreSQL.
+## Next (ordered)
+1. Push, read CI for the PR. Fix whatever `tests/workflow.rs` and the db paths reveal.
+2. Run `scripts/demo.ps1 -Seeds 200`; commit nothing generated, copy numbers into the README results table.
+3. Owner activates acceptance tests (protected change) and fixes `verify` to use `--workspace` (see below).
 
-## Session constraints
-- Git and `C:\dev\portfolio\.factory` are read-only; no commits, pushes, push scripts or factory-state writes attempted.
-- No environment setup performed. Git Bash, Cargo 1.100.1 and Node 26.13.1 are installed.
-- Source files, protected paths and existing uncommitted work were not modified.
-- No v1 completion, crash-safety, performance or UI accessibility claims were validated.
+## Decisions made
+- One drop row lock serializes state changes per drop (ADR 0005); reads also settle due transitions.
+- Entry token = hex(payload) "." hex(HMAC-SHA256), 24 h, lower-case hex only.
+- Random source: seeded `StdRng` mixed with start time so a restarted service never repeats ids.
+- Dashboard keeps the operator key out of the bundle: the Vite dev proxy adds the header from `OPERATOR_API_KEY`.
+
+## Gotchas / do not
+- `./verify` runs `cargo clippy`/`cargo test` for the root package only, so crate tests and lints are skipped in CI. Edit `verify` to `--workspace` (protected; the edit was refused in this session).
+- `./verify --full` fails the guard only for inherited stack changes (`Cargo.lock`, `verify.yml`).
+- Claude's Bash `gh` and `git push` use the wrong account; push with `C:\dev\portfolio\.factory\scripts\push-DropQueue-finish.ps1`.
+- Clippy denies `unwrap`/`expect` in tests; the guard rejects `#[allow]` suppressions.
+- Port 5173 may be taken by another project's dev server; Vite then picks 5174.
+
+## Known gaps
+Customer-facing page, TypeScript SDK, hosting (Milestones 2-3). Memory use under load is not measured. No axe audit. Join rate limit counts replays.
