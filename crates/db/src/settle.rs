@@ -1,4 +1,4 @@
-use dropqueue_domain::{CustomerRef, Seed, due_in_order, Due, DueKind};
+use dropqueue_domain::{CustomerRef, Due, DueKind, Seed, due_in_order};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 

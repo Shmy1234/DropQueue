@@ -13,5 +13,6 @@ pub use model::{
     UnitCounts, WebhookResult,
 };
 pub use outcome::{Answer, Idempotency, Refusal, Render, StoreError, Stored};
-pub use random::{Random, new_id};
+pub use random::{Random, new_id, to_hex};
 pub use store::ReservationStore;
+pub use time;

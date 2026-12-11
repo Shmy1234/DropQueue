@@ -8,7 +8,16 @@ use crate::entries::drop_of_entry;
 use crate::idempotency::{claim, record};
 use crate::settle::{advance, begin_settled, end_entry, end_hold, mark_sold_out, settle};
 
-type HoldRow = (String, String, i32, i64, String, OffsetDateTime, String, String);
+type HoldRow = (
+    String,
+    String,
+    i32,
+    i64,
+    String,
+    OffsetDateTime,
+    String,
+    String,
+);
 
 const SELECT_HOLD: &str = "select id, entry_id, quantity, amount_minor, currency, expires_at,
     state, payment from holds";
@@ -47,7 +56,9 @@ pub async fn create(
         tx.commit().await?;
         return Ok(prior.resolve(render));
     }
-    let mut row = lock_drop(&mut tx, &drop_id).await?.ok_or(DbError::Corrupt)?;
+    let mut row = lock_drop(&mut tx, &drop_id)
+        .await?
+        .ok_or(DbError::Corrupt)?;
     settle(&mut tx, &mut row, now).await?;
     let result = place(&mut tx, &row, &request, now).await?;
     mark_sold_out(&mut tx, &row.id).await?;
@@ -71,12 +82,11 @@ async fn place(
         return Ok(Err(Refusal::SoldOut));
     }
     if status != "admitted" {
-        let has_hold: bool = sqlx::query_scalar(
-            "select exists (select 1 from holds where entry_id = $1)",
-        )
-        .bind(&request.entry_id)
-        .fetch_one(&mut *conn)
-        .await?;
+        let has_hold: bool =
+            sqlx::query_scalar("select exists (select 1 from holds where entry_id = $1)")
+                .bind(&request.entry_id)
+                .fetch_one(&mut *conn)
+                .await?;
         return Ok(Err(if has_hold {
             Refusal::HoldExists
         } else {
@@ -208,7 +218,9 @@ pub async fn release(
         tx.commit().await?;
         return Ok(prior.resolve(render));
     }
-    let mut row = lock_drop(&mut tx, &drop_id).await?.ok_or(DbError::Corrupt)?;
+    let mut row = lock_drop(&mut tx, &drop_id)
+        .await?
+        .ok_or(DbError::Corrupt)?;
     settle(&mut tx, &mut row, now).await?;
     let result = release_held(&mut tx, &mut row, entry_id, hold_id, now).await?;
     mark_sold_out(&mut tx, &row.id).await?;

@@ -1,6 +1,6 @@
 use dropqueue_app::{
-    Answer, AuditReport, Board, BoardEntry, DropStatus, Idempotency, NewDrop, Proof, ProofLine,
-    Refusal, Render, StoreError, Stored,
+    AuditReport, Board, BoardEntry, DropStatus, Idempotency, NewDrop, Proof, ProofLine, Refusal,
+    Render, Stored,
 };
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
@@ -46,11 +46,13 @@ pub async fn create(
     .bind(now)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("insert into units (id, drop_id, state) select unnest($1::text[]), $2::text, 'available'")
-        .bind(&new.unit_ids)
-        .bind(&new.id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "insert into units (id, drop_id, state) select unnest($1::text[]), $2::text, 'available'",
+    )
+    .bind(&new.unit_ids)
+    .bind(&new.id)
+    .execute(&mut *tx)
+    .await?;
     let created = dropqueue_app::DropCreated {
         drop_id: new.id.clone(),
         settings: new.settings.clone(),
@@ -222,17 +224,19 @@ pub async fn board(
     tx.commit().await?;
     let entries = rows
         .into_iter()
-        .map(|(customer_ref, arrival, position, status, hold_state, quantity, expires_at)| {
-            BoardEntry {
-                customer_ref,
-                arrival,
-                position,
-                status,
-                hold_state,
-                quantity,
-                expires_at,
-            }
-        })
+        .map(
+            |(customer_ref, arrival, position, status, hold_state, quantity, expires_at)| {
+                BoardEntry {
+                    customer_ref,
+                    arrival,
+                    position,
+                    status,
+                    hold_state,
+                    quantity,
+                    expires_at,
+                }
+            },
+        )
         .collect();
     Ok(Ok(Board { status, entries }))
 }
@@ -253,8 +257,4 @@ pub async fn recent(pool: &PgPool, limit: i64) -> Result<Vec<(String, String)>, 
         .fetch_all(pool)
         .await?;
     Ok(rows)
-}
-
-pub fn unavailable<T>(result: Result<Result<T, Refusal>, DbError>) -> Answer<T> {
-    result.map_err(|_| StoreError)
 }

@@ -3,8 +3,13 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use dropqueue_app::{ManualClock, ReservationStore, SystemClock};
-use dropqueue_http::{AppState, OperatorKey, router};
+use dropqueue_app::time::OffsetDateTime;
+use dropqueue_app::{
+    Answer, AuditReport, Board, DropCreated, DropStatus, EntryView, HoldRequest, HoldView,
+    Idempotency, JoinRequest, Joined, ManualClock, NewDrop, PaymentEvent, Proof, Random, Render,
+    ReservationStore, StoreError, Stored, SystemClock, WebhookResult,
+};
+use dropqueue_http::{AppState, OperatorKey, Tokens, router};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -17,9 +22,135 @@ struct FakeStore {
     reachable: bool,
 }
 
+fn down<T: Send>() -> std::future::Ready<Result<T, StoreError>> {
+    std::future::ready(Err(StoreError))
+}
+
 impl ReservationStore for FakeStore {
     fn is_reachable(&self) -> impl std::future::Future<Output = bool> + Send {
         std::future::ready(self.reachable)
+    }
+
+    fn create_drop(
+        &self,
+        _: Idempotency,
+        _: NewDrop,
+        _: OffsetDateTime,
+        _: Render<DropCreated>,
+    ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
+        down()
+    }
+
+    fn drop_status(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<DropStatus>> + Send {
+        down()
+    }
+
+    fn proof(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<Proof>> + Send {
+        down()
+    }
+
+    fn audit(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<AuditReport>> + Send {
+        down()
+    }
+
+    fn board(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<Board>> + Send {
+        down()
+    }
+
+    fn recent_drops(
+        &self,
+        _: i64,
+    ) -> impl std::future::Future<Output = Result<Vec<(String, String)>, StoreError>> + Send {
+        down()
+    }
+
+    fn count_join(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Result<i64, StoreError>> + Send {
+        down()
+    }
+
+    fn join(
+        &self,
+        _: Idempotency,
+        _: JoinRequest,
+        _: OffsetDateTime,
+        _: Render<Joined>,
+    ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
+        down()
+    }
+
+    fn entry(
+        &self,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<EntryView>> + Send {
+        down()
+    }
+
+    fn hold(
+        &self,
+        _: Idempotency,
+        _: HoldRequest,
+        _: OffsetDateTime,
+        _: Render<HoldView>,
+    ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
+        down()
+    }
+
+    fn hold_status(
+        &self,
+        _: String,
+        _: String,
+        _: OffsetDateTime,
+    ) -> impl std::future::Future<Output = Answer<HoldView>> + Send {
+        down()
+    }
+
+    fn release(
+        &self,
+        _: Idempotency,
+        _: String,
+        _: String,
+        _: OffsetDateTime,
+        _: Render<HoldView>,
+    ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
+        down()
+    }
+
+    fn payment(
+        &self,
+        _: PaymentEvent,
+        _: OffsetDateTime,
+        _: Render<WebhookResult>,
+    ) -> impl std::future::Future<Output = Result<Stored, StoreError>> + Send {
+        down()
+    }
+}
+
+struct FixedRandom;
+
+impl Random for FixedRandom {
+    fn bytes(&self) -> [u8; 32] {
+        [7; 32]
     }
 }
 
@@ -33,7 +164,11 @@ fn app(reachable: bool, manual_clock: bool) -> Router {
             Arc::new(SystemClock)
         },
         test_clock: manual_clock.then_some(manual as Arc<dyn dropqueue_app::SettableClock>),
+        random: Arc::new(FixedRandom),
         operator_key: OperatorKey::new(KEY),
+        tokens: Tokens::new("session-secret-for-tests"),
+        webhook_secret: Arc::from(b"webhook-secret-for-tests".as_slice()),
+        join_rate_limit_per_minute: 30,
     })
 }
 
@@ -183,5 +318,115 @@ async fn test_clock_rejects_bad_bodies_with_the_documented_codes() -> TestResult
             (expected_status, Some(expected_code))
         );
     }
+    Ok(())
+}
+
+async fn post_json(
+    router: &Router,
+    uri: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> Result<(StatusCode, Value), Box<dyn std::error::Error>> {
+    let mut request = Request::builder().method("POST").uri(uri);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::from(body.to_owned()))?)
+        .await?;
+    let status = response.status();
+    let bytes = response.into_body().collect().await?.to_bytes();
+    Ok((
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    ))
+}
+
+type Header<'a> = (&'a str, &'a str);
+
+const DROP_BODY: &str = r#"{"name":"x","units":0,"unit_price_minor":1,"currency":"USD","opens_at":"2030-01-01T00:01:00Z"}"#;
+
+#[tokio::test]
+async fn drop_creation_checks_auth_then_key_then_ranges() -> TestResult {
+    let router = app(true, true);
+    let bearer = format!("Bearer {KEY}");
+    let cases: [(Vec<Header>, u16, &str); 4] = [
+        (
+            vec![("idempotency-key", "key-0000001")],
+            401,
+            "unauthenticated",
+        ),
+        (
+            vec![("authorization", &bearer)],
+            400,
+            "idempotency_key_required",
+        ),
+        (
+            vec![("authorization", &bearer), ("idempotency-key", "short")],
+            422,
+            "validation_failed",
+        ),
+        (
+            vec![
+                ("authorization", &bearer),
+                ("idempotency-key", "key-0000001"),
+            ],
+            422,
+            "validation_failed",
+        ),
+    ];
+    for (headers, expected_status, code) in cases {
+        let (status, body) = post_json(&router, "/v1/drops", &headers, DROP_BODY).await?;
+        assert_eq!(
+            (status.as_u16(), body["error"]["code"].as_str()),
+            (expected_status, Some(code))
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn webhooks_without_a_valid_signature_are_refused_before_any_work() -> TestResult {
+    let router = app(true, true);
+    let (status, body) = post_json(&router, "/v1/payments/webhook", &[], "{}").await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("unauthenticated"))
+    );
+    let headers = [("dropqueue-signature", "t=1893456000,v1=00")];
+    let (status, _) = post_json(&router, "/v1/payments/webhook", &headers, "{}").await?;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    Ok(())
+}
+
+#[tokio::test]
+async fn entry_endpoints_refuse_missing_and_forged_tokens() -> TestResult {
+    let router = app(true, true);
+    for authorization in [None, Some("Bearer forged.token")] {
+        let (status, body) = send(
+            &router,
+            "GET",
+            "/v1/entries/me",
+            authorization,
+            String::new(),
+        )
+        .await?;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (StatusCode::UNAUTHORIZED, Some("unauthenticated"))
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failing_store_surfaces_as_the_unavailable_envelope() -> TestResult {
+    let router = app(true, true);
+    let (status, body) = send(&router, "GET", "/v1/drops/abc", None, String::new()).await?;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable"))
+    );
     Ok(())
 }

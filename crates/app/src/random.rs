@@ -3,11 +3,22 @@ pub trait Random: Send + Sync {
 }
 
 #[must_use]
+pub fn to_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    text
+}
+
+#[must_use]
 pub fn new_id(random: &dyn Random) -> String {
     let mut bytes = random.bytes();
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let text: String = bytes[..16].iter().map(|byte| format!("{byte:02x}")).collect();
+    let text = to_hex(&bytes[..16]);
     format!(
         "{}-{}-{}-{}-{}",
         &text[0..8],

@@ -1,4 +1,5 @@
 mod config;
+mod random;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use anyhow::Context;
 use config::{ClockMode, Config};
 use dropqueue_app::{Clock, ManualClock, SettableClock, SystemClock};
 use dropqueue_db::PgStore;
-use dropqueue_http::{AppState, OperatorKey, router, serve};
+use dropqueue_http::{AppState, OperatorKey, Tokens, router, serve};
 use serde_json::json;
 
 const DATABASE_POOL_SIZE: u32 = 10;
@@ -57,7 +58,11 @@ fn app_state(config: &Config, store: PgStore) -> AppState<PgStore> {
         store: Arc::new(store),
         clock,
         test_clock,
+        random: Arc::new(random::SeededRandom::new(config.random_seed)),
         operator_key: OperatorKey::new(&config.operator_api_key),
+        tokens: Tokens::new(&config.session_secret),
+        webhook_secret: Arc::from(config.webhook_secret.as_bytes()),
+        join_rate_limit_per_minute: config.join_rate_limit_per_minute,
     }
 }
 

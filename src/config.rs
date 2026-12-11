@@ -13,6 +13,10 @@ pub struct Config {
     pub bind_addr: SocketAddr,
     pub operator_api_key: String,
     pub clock_mode: ClockMode,
+    pub random_seed: u64,
+    pub session_secret: String,
+    pub webhook_secret: String,
+    pub join_rate_limit_per_minute: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +81,7 @@ impl Config {
             "LOG_LEVEL",
             &["error", "warn", "info", "debug", "trace"],
         )?;
-        parsed::<u64>(lookup, "RANDOM_SEED")?;
+        let random_seed = parsed::<u64>(lookup, "RANDOM_SEED")?;
         let database_url = required(lookup, "DATABASE_URL")?;
         if !database_url.starts_with("postgres://") && !database_url.starts_with("postgresql://") {
             return Err(ConfigError {
@@ -87,8 +91,8 @@ impl Config {
         }
         let bind_addr = parsed(lookup, "BIND_ADDR")?;
         let operator_api_key = required(lookup, "OPERATOR_API_KEY")?;
-        required(lookup, "SESSION_SECRET")?;
-        required(lookup, "PAYMENT_WEBHOOK_SECRET")?;
+        let session_secret = required(lookup, "SESSION_SECRET")?;
+        let webhook_secret = required(lookup, "PAYMENT_WEBHOOK_SECRET")?;
         let clock_mode = match one_of(lookup, "CLOCK_MODE", &["system", "manual"])? {
             "manual" if app_env == "test" => ClockMode::Manual,
             "manual" => {
@@ -99,7 +103,8 @@ impl Config {
             }
             _ => ClockMode::System,
         };
-        if parsed::<u32>(lookup, "JOIN_RATE_LIMIT_PER_MINUTE")? == 0 {
+        let join_rate_limit_per_minute = parsed::<u32>(lookup, "JOIN_RATE_LIMIT_PER_MINUTE")?;
+        if join_rate_limit_per_minute == 0 {
             return Err(ConfigError {
                 variable: "JOIN_RATE_LIMIT_PER_MINUTE",
                 problem: "must be at least 1",
@@ -111,6 +116,10 @@ impl Config {
             bind_addr,
             operator_api_key,
             clock_mode,
+            random_seed,
+            session_secret,
+            webhook_secret,
+            join_rate_limit_per_minute: i64::from(join_rate_limit_per_minute),
         })
     }
 }

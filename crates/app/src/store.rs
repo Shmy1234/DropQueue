@@ -25,8 +25,11 @@ pub trait ReservationStore: Send + Sync + 'static {
         now: OffsetDateTime,
     ) -> impl Future<Output = Answer<DropStatus>> + Send;
 
-    fn proof(&self, drop_id: String, now: OffsetDateTime)
-    -> impl Future<Output = Answer<Proof>> + Send;
+    fn proof(
+        &self,
+        drop_id: String,
+        now: OffsetDateTime,
+    ) -> impl Future<Output = Answer<Proof>> + Send;
 
     fn audit(
         &self,
@@ -34,8 +37,16 @@ pub trait ReservationStore: Send + Sync + 'static {
         now: OffsetDateTime,
     ) -> impl Future<Output = Answer<AuditReport>> + Send;
 
-    fn board(&self, drop_id: String, now: OffsetDateTime)
-    -> impl Future<Output = Answer<Board>> + Send;
+    fn board(
+        &self,
+        drop_id: String,
+        now: OffsetDateTime,
+    ) -> impl Future<Output = Answer<Board>> + Send;
+
+    fn recent_drops(
+        &self,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, StoreError>> + Send;
 
     fn count_join(
         &self,

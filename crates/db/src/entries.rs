@@ -3,8 +3,8 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 
 use crate::DbError;
-use crate::idempotency::{claim, record};
 use crate::drop_row::{DropRow, lock_drop};
+use crate::idempotency::{claim, record};
 use crate::settle::{begin_settled, mark_sold_out, settle};
 
 pub async fn count_join(
