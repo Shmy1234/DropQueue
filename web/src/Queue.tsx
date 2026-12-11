@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { secondsUntil, tally } from "./format";
 import type { BoardEntry } from "./types";
 
@@ -28,15 +28,16 @@ export function Queue({
   initialFilter?: QueueFilter;
 }) {
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
+  const allFilter = useRef<HTMLButtonElement>(null);
   const counts = tally(entries, (entry) => entry.status);
   const shown = filter === "all" ? entries : entries.filter((entry) => entry.status === filter);
   return (
-    <section className="panel" aria-labelledby="queue-title">
+    <section className="panel queue-panel" aria-labelledby="queue-title">
       <div className="panel-head">
         <h2 id="queue-title">Queue</h2>
         <div className="filters" role="group" aria-label="Filter by status">
           {QUEUE_STATUSES.map((status) => (
-            <button key={status} type="button" className={filter === status ? "filter on" : "filter"} aria-pressed={filter === status} onClick={() => setFilter(status)}>
+            <button key={status} ref={status === "all" ? allFilter : undefined} type="button" className={filter === status ? "filter on" : "filter"} aria-pressed={filter === status} onClick={() => setFilter(status)}>
               {label(status)} <span className="num">{status === "all" ? entries.length : (counts[status] ?? 0)}</span>
             </button>
           ))}
@@ -47,25 +48,25 @@ export function Queue({
       ) : shown.length === 0 ? (
         <div className="empty-filter" role="status">
           <p className="empty">No entries currently in "{label(filter)}" status.</p>
-          <button type="button" className="secondary" onClick={() => setFilter("all")}>
+          <button type="button" className="secondary" onClick={() => { setFilter("all"); allFilter.current?.focus(); }}>
             Show all {entries.length} entries
           </button>
         </div>
       ) : (
-        <div className="table-wrap" tabIndex={0} aria-label="Queue entries, scrollable">
+        <div className="table-wrap" role="region" tabIndex={0} aria-label="Queue entries, scrollable">
           <table>
             <caption className="sr-only">
               Showing {shown.length} of {entries.length} queue entries by position
             </caption>
             <thead>
               <tr>
-                <th scope="col">Position</th>
+                <th scope="col" className="num">Position</th>
                 <th scope="col">Customer</th>
                 <th scope="col">Arrival</th>
                 <th scope="col">Status</th>
                 <th scope="col">Hold</th>
-                <th scope="col">Units</th>
-                <th scope="col">Expires in</th>
+                <th scope="col" className="num">Units</th>
+                <th scope="col" className="num">Expires in</th>
               </tr>
             </thead>
             <tbody>
@@ -81,7 +82,7 @@ export function Queue({
                     </td>
                     <td>{entry.hold_state ?? "none"}</td>
                     <td className="num">{entry.quantity ?? ""}</td>
-                    <td className="num">{remaining === null ? "" : `${remaining} s`}</td>
+                    <td className="num">{remaining !== null && <time dateTime={entry.expires_at ?? undefined} title={entry.expires_at ?? undefined}>{remaining} s</time>}</td>
                   </tr>
                 );
               })}

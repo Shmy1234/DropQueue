@@ -14,8 +14,8 @@ import type { Board } from "./types";
 function Logo() {
   return (
     <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="var(--accent)" />
-      <path d="M9 9h8a7 7 0 010 14H9z" fill="none" stroke="var(--on-accent)" strokeWidth="3" />
+      <rect width="32" height="32" rx="7" fill="var(--brand)" />
+      <path d="M7 11h18v3a2 2 0 0 0 0 4v3H7v-3a2 2 0 0 0 0-4zM18 11v3m0 4v3" fill="none" stroke="var(--on-brand)" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -58,17 +58,19 @@ export function Kpis({ board }: { board: Board }) {
   ];
   return (
     <section className="status-block" aria-labelledby="drop-status-heading">
-      <div className="panel drop-banner">
+      <div className="drop-banner">
         <div className="drop-title-row">
           <div>
-            <p className="muted small">Active drop</p>
+            <p className="eyebrow">Active drop</p>
             <h2 id="drop-status-heading" className="drop-name">{drop.name}</h2>
           </div>
           <span className={`chip phase-${drop.phase}`}>{phaseLabel(drop.phase)}</span>
         </div>
-        <p className="muted small drop-meta">
-          ID <span className="mono">{drop.drop_id}</span> · Opens <span className="num">{clock(drop.opens_at)}</span> · Hold TTL <span className="num">{drop.hold_ttl_seconds} s</span>
-        </p>
+        <dl className="drop-meta">
+          <div><dt>Drop ID</dt><dd className="mono wrap">{drop.drop_id}</dd></div>
+          <div><dt>Opens (local)</dt><dd><time className="num" dateTime={drop.opens_at}>{clock(drop.opens_at)}</time></dd></div>
+          <div><dt>Hold TTL</dt><dd className="num">{drop.hold_ttl_seconds} s</dd></div>
+        </dl>
       </div>
       <dl className="kpis" aria-label="Drop status metrics">
         {items.map((item) => (
@@ -86,9 +88,9 @@ export function Kpis({ board }: { board: Board }) {
 
 export function LoadingBoard({ message }: { message: string }) {
   return (
-    <section className="panel loading-panel" role="status" aria-busy="true" aria-live="polite">
-      <p className="muted">{message}</p>
-      <div className="skeleton-grid" aria-hidden="true">
+    <section className="panel loading-panel">
+      <p className="muted" role="status">{message}</p>
+      <div className="skeleton-grid" aria-busy="true" aria-hidden="true">
         <span className="skeleton-card" />
         <span className="skeleton-card" />
         <span className="skeleton-card" />
@@ -159,8 +161,8 @@ function Live() {
             ))}
           </select>
         </div>
-        <span className={board.error ? "chip chip-bad" : "chip chip-live"} role="status">
-          {board.error ? "Connection lost, retrying" : "Live, refreshing every 2 s"}
+        <span className={board.error ? "chip chip-bad" : board.data ? "chip chip-live" : "chip chip-muted"} role="status">
+          {board.error ? "Connection lost, retrying" : board.data ? "Live, refreshing every 2 s" : "Connecting to board"}
         </span>
       </div>
       {board.loading && !board.data && <LoadingBoard message="Loading drop board..." />}
@@ -168,9 +170,16 @@ function Live() {
       {board.data && (
         <>
           <Kpis board={board.data} />
-          <Inventory drop={board.data.drop} audit={audit.data} />
-          <Lottery drop={board.data.drop} />
+          <Inventory
+            drop={board.data.drop}
+            audit={audit.data}
+            auditError={audit.error}
+            receivedAt={board.receivedAt}
+            auditReceivedAt={audit.receivedAt}
+            boardError={board.error}
+          />
           <Queue entries={board.data.entries} now={now} />
+          <Lottery drop={board.data.drop} />
         </>
       )}
     </>
@@ -251,10 +260,12 @@ export function App({ initialTab, initialTheme }: AppProps = {}) {
           </div>
         </div>
       </header>
-      <main id="main-content">
-        <div id={`panel-${tab}`} className="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
-          {tab === "live" ? <Live /> : <Results />}
-        </div>
+      <main id="main-content" tabIndex={-1}>
+        {TABS.map((item) => (
+          <div key={item.id} id={`panel-${item.id}`} className="tab-panel" role="tabpanel" aria-labelledby={`tab-${item.id}`} hidden={item.id !== tab} tabIndex={0}>
+            {item.id === tab && (tab === "live" ? <Live /> : <Results />)}
+          </div>
+        ))}
       </main>
     </>
   );
