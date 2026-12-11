@@ -1,7 +1,14 @@
-import { percent } from "./format";
+import { clock, percent } from "./format";
 import type { Audit, DropStatus } from "./types";
 
-export function Inventory({ drop, audit }: { drop: DropStatus; audit: Audit | null }) {
+export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt, boardError }: {
+  drop: DropStatus;
+  audit: Audit | null;
+  auditError?: Error | null;
+  receivedAt?: string | null;
+  auditReceivedAt?: string | null;
+  boardError?: Error | null;
+}) {
   const total = Math.max(drop.units_total, 1);
   const parts = [
     { key: "confirmed", label: "Confirmed", value: drop.units_confirmed },
@@ -12,25 +19,38 @@ export function Inventory({ drop, audit }: { drop: DropStatus; audit: Audit | nu
     <section className="panel" aria-labelledby="inventory-title">
       <div className="panel-head">
         <h2 id="inventory-title">Inventory</h2>
-        <AuditChip audit={audit} />
+        <p className="small muted inventory-source">
+          Service board
+          {receivedAt && <> · Received <time dateTime={receivedAt}>{clock(receivedAt)}</time> local</>}
+          {boardError && <> · <span className="bad-text">Stale, retrying</span></>}
+        </p>
       </div>
+      <dl className="ledger">
+        {[...parts].reverse().map((part) => (
+          <div key={part.key}>
+            <dt><span className={`swatch seg-${part.key}`} aria-hidden="true" />{part.label}</dt>
+            <dd><strong className="num">{part.value}</strong><span className="muted small num">{percent(part.value / total)}</span></dd>
+          </div>
+        ))}
+        <div><dt>Total inventory</dt><dd><strong className="num">{drop.units_total}</strong><span className="muted small">units</span></dd></div>
+      </dl>
       <div className="stack-bar" role="img" aria-label={parts.map((part) => `${part.value} units ${part.label.toLowerCase()}`).join(", ")}>
         {parts.map((part) => (
           <span key={part.key} className={`seg seg-${part.key}`} style={{ width: `${(part.value / total) * 100}%` }} />
         ))}
       </div>
-      <ul className="legend">
-        {parts.map((part) => (
-          <li key={part.key}>
-            <span className={`swatch seg-${part.key}`} aria-hidden="true" />
-            {part.label} <b className="num">{part.value}</b>{" "}
-            <span className="muted small num">({percent(part.value / total)})</span>
-          </li>
-        ))}
-        <li>
-          Total <b className="num">{drop.units_total}</b> <span className="muted small">units</span>
-        </li>
-      </ul>
+      <div className="audit-line">
+        <span className="eyebrow">Inventory audit</span>
+        {auditError ? (
+          <span className="chip chip-bad" role="status">{audit ? "Audit refresh failed. Last available audit shown." : "Audit unavailable."} Retrying automatically.</span>
+        ) : null}
+        {(audit || !auditError) && <AuditChip audit={audit} />}
+        {audit && auditReceivedAt && (
+          <span className="small muted">
+            Audit received <time dateTime={auditReceivedAt}>{clock(auditReceivedAt)}</time> local
+          </span>
+        )}
+      </div>
       {audit && audit.violations.length > 0 && (
         <ul className="violation-list" role="alert" aria-label="Audit violations">
           {audit.violations.map((item) => (
