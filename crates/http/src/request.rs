@@ -98,3 +98,101 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientAddr {
         std::future::ready(Ok(Self(address)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn key_headers(value: &str) -> Result<HeaderMap, axum::http::header::InvalidHeaderValue> {
+        let mut headers = HeaderMap::new();
+        headers.insert("idempotency-key", HeaderValue::from_str(value)?);
+        Ok(headers)
+    }
+
+    #[test]
+    fn idempotency_key_enforces_length_and_character_set()
+    -> Result<(), axum::http::header::InvalidHeaderValue> {
+        assert_eq!(
+            idempotency_key(&HeaderMap::new()),
+            Err(ApiError::idempotency_key_required())
+        );
+        assert_eq!(
+            idempotency_key(&key_headers("abc_1234")?),
+            Ok("abc_1234".to_owned())
+        );
+        let max_key = "k".repeat(128);
+        assert_eq!(idempotency_key(&key_headers(&max_key)?), Ok(max_key));
+        for bad in [
+            "1234567",
+            &"k".repeat(129),
+            "bad key 123",
+            "bad.key.123",
+            "bad:key:123",
+        ] {
+            assert_eq!(
+                idempotency_key(&key_headers(bad)?),
+                Err(ApiError::validation_failed(
+                    "the idempotency key is malformed"
+                ))
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn request_hash_is_deterministic_and_sensitive_to_changes() {
+        let first = request_hash(br#"{"quantity":1}"#);
+        let again = request_hash(br#"{"quantity":1}"#);
+        let other = request_hash(br#"{"quantity":2}"#);
+        assert_eq!(first, again);
+        assert_ne!(first, other);
+        assert_eq!(first.len(), 64);
+    }
+
+    #[test]
+    fn refusal_error_maps_every_refusal_to_documented_status_and_code() {
+        let cases = [
+            (Refusal::NotFound, StatusCode::NOT_FOUND, "not_found"),
+            (Refusal::DropNotOpen, StatusCode::CONFLICT, "drop_not_open"),
+            (
+                Refusal::AlreadyJoined,
+                StatusCode::CONFLICT,
+                "already_joined",
+            ),
+            (Refusal::NotAdmitted, StatusCode::CONFLICT, "not_admitted"),
+            (Refusal::HoldExists, StatusCode::CONFLICT, "hold_exists"),
+            (
+                Refusal::InsufficientUnits,
+                StatusCode::CONFLICT,
+                "insufficient_units",
+            ),
+            (Refusal::SoldOut, StatusCode::CONFLICT, "sold_out"),
+            (
+                Refusal::HoldNotActive,
+                StatusCode::CONFLICT,
+                "hold_not_active",
+            ),
+            (Refusal::WindowOpen, StatusCode::CONFLICT, "window_open"),
+            (
+                Refusal::IdempotencyKeyReused,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "idempotency_key_reused",
+            ),
+            (
+                Refusal::QuantityOutOfRange,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validation_failed",
+            ),
+        ];
+        for (refusal, expected_status, expected_code) in cases {
+            let err = refusal_error(refusal);
+            assert_eq!(err.status(), expected_status);
+            let stored = stored_error(&err);
+            assert_eq!(stored.status, expected_status.as_u16());
+            let parsed: serde_json::Value =
+                serde_json::from_str(&stored.body).unwrap_or(serde_json::Value::Null);
+            assert_eq!(parsed["error"]["code"].as_str(), Some(expected_code));
+        }
+    }
+}

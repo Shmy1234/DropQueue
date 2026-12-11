@@ -123,4 +123,32 @@ mod tests {
         assert!(Tokens::new("secret").verify(&tampered, start).is_err() || tampered == token);
         assert!(Tokens::new("secret").verify("garbage", start).is_err());
     }
+
+    #[test]
+    fn token_is_valid_one_second_before_expiry_and_refused_on_malformed_shapes() {
+        let start = OffsetDateTime::from_unix_timestamp(1_893_456_060)
+            .unwrap_or(OffsetDateTime::UNIX_EPOCH);
+        let tokens = Tokens::new("secret");
+        let issued = tokens.issue(&claims(), start);
+        assert_eq!(tokens.issue(&claims(), start), issued);
+
+        let one_before = start + dropqueue_app::time::Duration::seconds(24 * 3600 - 1);
+        assert_eq!(tokens.verify(&issued, one_before), Ok(claims()));
+
+        let truncated = &issued[..issued.len() - 2];
+        for malformed in [
+            "",
+            ".",
+            "abc.def",
+            "61.00",
+            truncated,
+            &format!("{issued}.00"),
+            &format!("0{issued}"),
+        ] {
+            assert_eq!(
+                tokens.verify(malformed, start),
+                Err(ApiError::unauthenticated())
+            );
+        }
+    }
 }
