@@ -73,7 +73,7 @@ function Room({ id }: { id: string }) {
     {busy && <p role="status">Submitting...</p>}
     {drop && <>
       <h2>{drop.name}</h2>
-      <p>{money(drop.unit_price_minor, drop.currency)} per unit · {drop.units_available} available</p>
+      <p>{money(drop.unit_price_minor, drop.currency)} per unit &middot; {drop.units_available} available</p>
       <p role="status">{hold?.status === "confirmed" ? "Reservation confirmed" : (hold?.status ?? entry?.status ?? drop.phase).replaceAll("_", " ")}</p>
       {entry?.status === "ended" && !hold && <p>Your admission window has closed.</p>}
       {!entry && (drop.phase === "scheduled" ? <p>Opens {new Date(drop.opens_at).toLocaleString()}</p> :
@@ -85,7 +85,7 @@ function Room({ id }: { id: string }) {
           <span id="reference-help">Use letters, numbers, periods, underscores or hyphens.</span>
           <button className="primary" disabled={busy}>Join queue</button>
         </form>)}
-      {entry?.status === "waiting" && <p>Position {entry.position ?? "pending lottery"} · Estimated wait {estimate(drop, entry.position, now)} s {entry.position === null ? "until the draw" : "based on admission batches"}. Availability may change.</p>}
+      {entry?.status === "waiting" && <p>Position {entry.position ?? "pending lottery"} &middot; Estimated wait {estimate(drop, entry.position, now)} s {entry.position === null ? "until the draw" : "based on admission batches"}. Availability may change.</p>}
       {entry?.status === "admitted" && <form className="access" onSubmit={event => {
         event.preventDefault();
         void submit("/v1/holds", { quantity });
@@ -93,7 +93,7 @@ function Room({ id }: { id: string }) {
         <label>Quantity <input type="number" required min={1} max={drop.max_units_per_customer} value={quantity || ""} onChange={event => setQuantity(Number(event.target.value))} /></label>
         <button className="primary" disabled={busy || !!poll.error}>Reserve units</button>
       </form>}
-      {hold && <p>{hold.quantity} units · {money(hold.amount_minor, hold.currency)} · Reference {entry?.hold_id}</p>}
+      {hold && <p>{hold.quantity} units &middot; {money(hold.amount_minor, hold.currency)} &middot; Reference {entry?.hold_id}</p>}
       {hold?.status === "held" && <>
         <p role="timer">{remaining} seconds left to pay</p>
         <p role="status">{remaining <= 10 ? "Your hold is about to expire." : ""}</p>
