@@ -15,7 +15,7 @@ use crate::request::{answer, refusal_error, stored_error};
 use crate::state::AppState;
 use crate::view;
 
-const TOLERANCE_SECONDS: i64 = 300;
+const TOLERANCE_SECONDS: u64 = 300;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,7 +55,7 @@ fn signature_valid(secret: &[u8], header: &str, body: &[u8], now_unix: i64) -> b
     let (Some(timestamp), Some(signature)) = (timestamp, signature) else {
         return false;
     };
-    if (now_unix - timestamp).abs() > TOLERANCE_SECONDS {
+    if now_unix.abs_diff(timestamp) > TOLERANCE_SECONDS {
         return false;
     }
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret) else {

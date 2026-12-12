@@ -734,26 +734,17 @@ async fn webhook_enforces_signature_freshness_and_payload_validation() -> TestRe
     })
     .to_string();
 
-    let stale_sig = sign_webhook(&valid_body, now - 301)?;
-    let (status, _) = post_json(
-        &router,
-        "/v1/payments/webhook",
-        &[("dropqueue-signature", &stale_sig)],
-        &valid_body,
-    )
-    .await?;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let future_sig = sign_webhook(&valid_body, now + 301)?;
-    let (status, _) = post_json(
-        &router,
-        "/v1/payments/webhook",
-        &[("dropqueue-signature", &future_sig)],
-        &valid_body,
-    )
-    .await?;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
+    for timestamp in [i64::MIN, i64::MAX, now - 301, now + 301] {
+        let signature = sign_webhook(&valid_body, timestamp)?;
+        let (status, _) = post_json(
+            &router,
+            "/v1/payments/webhook",
+            &[("dropqueue-signature", &signature)],
+            &valid_body,
+        )
+        .await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
     let tampered_sig = sign_webhook(&valid_body, now)?;
     let (status, _) = post_json(
         &router,
@@ -785,15 +776,17 @@ async fn webhook_enforces_signature_freshness_and_payload_validation() -> TestRe
         (StatusCode::UNPROCESSABLE_ENTITY, Some("validation_failed"))
     );
 
-    let ok_sig = sign_webhook(&valid_body, now)?;
-    let (status, body) = post_json(
-        &router,
-        "/v1/payments/webhook",
-        &[("dropqueue-signature", &ok_sig)],
-        &valid_body,
-    )
-    .await?;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({ "event_id": "evt-1", "outcome": "confirmed" }));
+    for timestamp in [now - 300, now, now + 300] {
+        let ok_sig = sign_webhook(&valid_body, timestamp)?;
+        let (status, body) = post_json(
+            &router,
+            "/v1/payments/webhook",
+            &[("dropqueue-signature", &ok_sig)],
+            &valid_body,
+        )
+        .await?;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({ "event_id": "evt-1", "outcome": "confirmed" }));
+    }
     Ok(())
 }

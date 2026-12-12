@@ -1,21 +1,16 @@
-# PROGRESS
+# DropQueue release progress
 
-## Current goal
-Video-ready local demo on `agent/v5-video-ready`, usable without PostgreSQL.
+## Local evidence, 2026-12-12
 
-## What works (verified)
-- `cd web; npm run dev`, then open the dashboard with `?demo=1&tab=results` for all five walkthrough steps.
-- Live drop automatically uses clearly labeled simulated demo data when the service is unreachable or returns a server error.
-- Paused eight-customer snapshot includes balanced inventory, simulated audit receipt, holding deadlines and real SHA-256 commitment and customer ticket hashes.
-- Web build passes; all 25 Vitest tests pass.
-- Headless Chrome at 1440 px passes tab navigation, all/holding filters, browser commitment check, Play/Reset/Step and automatic fallback. Axe reports no violations; no horizontal overflow.
-- `git diff --check`, docs and hygiene checks pass.
+Responsive operator tool remains the entry point. The demo and population fairness shares are simulated. See [release evidence](docs/release-evidence.md) for the source audit, CPU commands and checks.
 
-## Verification limits
-- `bash ./verify --fast` cannot find Cargo for Rust format, lint or tests, both before and after this change. Rust is unchanged.
-- PostgreSQL-backed service, fault/load reports and database integration tests were not run.
+- Fixed signed webhook timestamp overflow with unsigned distance. Signed HTTP cases accept both 300-second limits and reject 301 seconds and both i64 extremes.
+- Measured load rejects zero parameters and fails after writing the report for incorrect confirmation counts, errors or violations. Zero concurrency exited 1. Focused tests cover both supply and demand limits and all five failure counters.
+- Windows, Rust 1.100.1, CARGO_BUILD_JOBS=1, isolated loopback PostgreSQL 18.7 with a fresh database per workflow. Default Bash missed Cargo. Git Bash ./verify --fast passed. cargo test --workspace --locked passed 127 tests. Cargo warns about an existing unused serde_json dependency in dropqueue-db.
+- Ran the compiled acceptance suite separately with --ignored --test-threads=1. All 31 passed. HTTP workflows checked 8 competing holds for 3 units, same-key concurrent replay, changed quantity rejection, exact expiry and next admission, plus independently hashed lottery order.
+- Separate service process, 12 customers, 3 units, concurrency 6. All 3 confirmed with zero errors and zero reported violations. Fault seed 1 injected 1 kill, 50 duplicate deliveries, 88 delayed and 10 late webhooks with zero reported violations. Signed fixtures only. Local reports in ignored artifacts/load.json and artifacts/faults.json.
+- Web npm ci --ignore-scripts, npm test -- --maxWorkers=1 (25 passed) and npm run build passed.
 
-## Decisions
-- Demo hold deadlines use a paused snapshot so the walkthrough remains repeatable.
-- Demo audit values are simulated; Harness results remain tied to report files, including `web/public/data/fairness.json`.
-- Normal URLs continue to use the running service when it is available; `demo=1` bypasses it for filming.
+## Next gate
+
+Repeat on a permitted online CPU runner with disposable PostgreSQL, package and smoke-test a clean release install, and recheck responsive accessibility in a browser. No deployment or external changes. Local smoke runs establish neither production throughput nor population fairness.
