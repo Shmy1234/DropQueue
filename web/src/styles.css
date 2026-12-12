@@ -493,6 +493,7 @@ summary { min-height: 44px; padding-block: 10px; font-weight: 600; }
   .theme-toggle { margin-left: 0; }
   .tab, .theme-toggle { padding-inline: 8px; }
   .tab-panel { gap: 16px; }
+  .table-wrap th, .table-wrap td { padding-inline: 8px; }
   .drop-meta { flex-direction: column; }
   .kpis, .ledger, .fairness-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi:nth-child(3n + 1) { border-inline-start: 1px solid var(--border); }
