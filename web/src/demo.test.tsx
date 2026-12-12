@@ -21,11 +21,11 @@ describe("local demo", () => {
     expect(audit.available + audit.held + audit.confirmed).toBe(audit.units_total);
     expect(board.entries.filter((entry) => entry.status === "holding")).toHaveLength(audit.held);
     expect(board.entries.filter((entry) => entry.status === "purchased")).toHaveLength(audit.confirmed);
-    const holding = renderToStaticMarkup(<Queue entries={board.entries} now={now} initialFilter="holding" />);
+    const holding = renderToStaticMarkup(<Queue drop={board.drop} entries={board.entries} now={now} initialFilter="holding" />);
     expect(holding).toContain("Showing 2 of 8 queue entries");
     expect(holding).toContain("145 s");
     expect(holding).toContain("112 s");
-    const all = renderToStaticMarkup(<Queue entries={board.entries} now={now} />);
+    const all = renderToStaticMarkup(<Queue drop={board.drop} entries={board.entries} now={now} />);
     expect(all).toContain("Showing 8 of 8 queue entries");
   });
 });

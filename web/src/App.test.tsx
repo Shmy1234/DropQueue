@@ -90,8 +90,7 @@ describe("App shell and live board components", () => {
     expect(html).toContain("80.0%");
     expect(html).toContain("160/200 units");
     expect(html).toContain("$49.00");
-    expect(html).toContain("175");
-    expect(html).toContain("450");
+    expect(html).not.toContain("Admission frontier");
   });
 
   it("renders inventory segments, clean audit status, pending status, and violations", () => {
@@ -154,7 +153,10 @@ describe("App shell and live board components", () => {
 
   it("renders queue entries, empty queue state, and filtered empty state recovery", () => {
     const now = Date.parse("2030-01-01T15:03:00Z");
-    const fullHtml = renderToStaticMarkup(<Queue entries={SAMPLE_ENTRIES} now={now} />);
+    const fullHtml = renderToStaticMarkup(<Queue drop={SAMPLE_DROP} entries={SAMPLE_ENTRIES} now={now} />);
+    expect(fullHtml).toContain("Queue depth 1 (1 active)");
+    expect(fullHtml).toContain("Admission frontier 175");
+    expect(fullHtml).toContain("Entries 450");
     expect(fullHtml).toContain("cust-001");
     expect(fullHtml).toContain("cust-002");
     expect(fullHtml).toContain("120 s");
@@ -163,11 +165,11 @@ describe("App shell and live board components", () => {
     expect(fullHtml).toContain('role="group"');
     expect(fullHtml).toContain('aria-label="Filter by status"');
 
-    const emptyHtml = renderToStaticMarkup(<Queue entries={[]} now={now} />);
+    const emptyHtml = renderToStaticMarkup(<Queue drop={SAMPLE_DROP} entries={[]} now={now} />);
     expect(emptyHtml).toContain("Nobody has joined this drop yet");
 
     const filteredEmpty = renderToStaticMarkup(
-      <Queue entries={SAMPLE_ENTRIES} now={now} initialFilter="sold_out" />,
+      <Queue drop={SAMPLE_DROP} entries={SAMPLE_ENTRIES} now={now} initialFilter="sold_out" />,
     );
     expect(filteredEmpty).toContain("Show all 3 entries");
     expect(filteredEmpty).toContain('role="status"');

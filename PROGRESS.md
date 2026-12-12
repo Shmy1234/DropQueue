@@ -37,3 +37,7 @@ Repeat on a permitted online CPU runner (e.g. GitHub Actions with PostgreSQL ser
 - Run node web/accessibility.cjs after building web/dist with Playwright 1.65.2 and axe-core 4.14.1 resolvable via NODE_PATH and CHROME_PATH pointing to Chrome. The standalone test starts and stops a loopback HTTP fixture. It uses no payment endpoints.
 - All eight axe scans passed across refresh failure, queue, active hold, deadline, confirmed expiry, refused key, connected dashboard and disconnect. All 28 web tests passed. This covers fixture responses in Chrome only. Screen readers, live service integration and a full WCAG audit remain unverified in this pass.
 - Rebuilt Windows release ZIP SHA-256 ccf3e5c1d3e336c48cbfe7ff20a8647c023389a74d83a6d0a8186f82a87741d5.
+
+## 2026-12-12 - Targeted design fixes
+
+Moved queue depth, admission frontier and entry count into the ledger header. Retained explicit status words and refreshed the simulated dashboard captures. All 28 web tests and eight fixture accessibility scans passed.

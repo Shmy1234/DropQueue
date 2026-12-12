@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { secondsUntil, tally } from "./format";
-import type { BoardEntry } from "./types";
+import type { BoardEntry, DropStatus } from "./types";
 
 export const QUEUE_STATUSES = [
   "all",
@@ -19,10 +19,12 @@ function label(status: string): string {
 }
 
 export function Queue({
+  drop,
   entries,
   now,
   initialFilter = "all",
 }: {
+  drop: DropStatus;
   entries: BoardEntry[];
   now: number;
   initialFilter?: QueueFilter;
@@ -30,12 +32,18 @@ export function Queue({
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
   const allFilter = useRef<HTMLButtonElement>(null);
   const counts = tally(entries, (entry) => entry.status);
+  const active = (counts.admitted ?? 0) + (counts.holding ?? 0);
   const shown = filter === "all" ? entries : entries.filter((entry) => entry.status === filter);
   return (
     <section className="panel queue-panel" aria-labelledby="queue-title">
       <div className="panel-head">
         <div>
           <h2 id="queue-title">Queue ledger</h2>
+          <p className="queue-summary">
+            <span>Queue depth {counts.waiting ?? 0} ({active} active)</span>
+            <span>Admission frontier {drop.admission_frontier}</span>
+            <span>Entries {drop.entries}</span>
+          </p>
           <p className="small muted">Admission order, reservations and hold deadlines</p>
         </div>
         <div className="filters" role="group" aria-label="Filter by status">
