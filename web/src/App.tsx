@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ApiError, listDrops, readAudit, readBoard } from "./api";
+import { createDemo } from "./demo";
 import { clock, money, percent } from "./format";
 import { useNow, usePolling } from "./hooks";
 import { Inventory } from "./Inventory";
@@ -131,7 +132,31 @@ export function Problem({ error, retry, retrying = false }: { error: Error; retr
   );
 }
 
+function DemoLive() {
+  const demo = usePolling(() => createDemo(Date.now()), "local-demo", 3600000);
+  if (demo.error) return <Problem error={demo.error} retry={demo.retry} />;
+  if (!demo.data) return <LoadingBoard message="Preparing simulated demo data..." />;
+  const { board, audit, proof, now, receivedAt } = demo.data;
+  return (
+    <>
+      <div className="toolbar">
+        <span className="chip chip-muted" role="status">simulated demo data</span>
+        <span className="small muted">Paused snapshot. Hold deadlines stay fixed for the walkthrough.</span>
+      </div>
+      <Kpis board={board} />
+      <Inventory drop={board.drop} audit={audit} receivedAt={receivedAt} auditReceivedAt={receivedAt} source="Simulated demo board" />
+      <Queue entries={board.entries} now={now} />
+      <Lottery drop={board.drop} demoProof={proof} />
+    </>
+  );
+}
+
 function Live() {
+  const demo = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1";
+  return demo ? <DemoLive /> : <ServiceLive />;
+}
+
+function ServiceLive() {
   const now = useNow(1000);
   const drops = usePolling(listDrops, "drops", 5000);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -154,6 +179,7 @@ function Live() {
   }, [board.data, drops.data]);
 
   if (drops.error && !drops.data) {
+    if (drops.error instanceof ApiError && (drops.error.status === 0 || drops.error.status >= 500)) return <DemoLive />;
     return <Problem error={drops.error} retrying={drops.loading} retry={() => {
       retrying.current = "list";
       drops.retry();

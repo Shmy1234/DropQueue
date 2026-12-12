@@ -3,7 +3,7 @@ import { readProof } from "./api";
 import { commitmentOf } from "./format";
 import { usePolling } from "./hooks";
 import { TicketOrder } from "./TicketOrder";
-import type { DropStatus } from "./types";
+import type { DropStatus, Proof } from "./types";
 
 type Check = "checking" | "match" | "mismatch" | "unavailable";
 
@@ -27,9 +27,9 @@ function useCommitmentCheck(seed: string | null, commitment: string): Check | nu
   return result?.seed === seed && result.commitment === commitment ? result.check : "checking";
 }
 
-export function Lottery({ drop }: { drop: DropStatus }) {
+export function Lottery({ drop, demoProof }: { drop: DropStatus; demoProof?: Proof }) {
   const revealed = drop.seed !== null;
-  const proof = usePolling(revealed ? () => readProof(drop.drop_id) : null, `${drop.drop_id}:${revealed}`, 5000);
+  const proof = usePolling(revealed ? () => demoProof ? Promise.resolve(demoProof) : readProof(drop.drop_id) : null, `${drop.drop_id}:${revealed}`, 5000);
   const check = useCommitmentCheck(drop.seed, drop.seed_commitment);
   return (
     <section className="panel" aria-labelledby="lottery-title">

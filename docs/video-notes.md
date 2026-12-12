@@ -2,7 +2,17 @@
 
 ## Demo command
 
-Full path (service, live drop and dashboard; needs Rust, Node 20+ and PostgreSQL 16):
+Zero-Postgres video path (Node and installed web dependencies only):
+
+```powershell
+cd web; npm run dev
+```
+
+Open http://localhost:5173/?demo=1&tab=results at a 1440 px viewport. If dependencies are not installed yet, run `npm install` in `web` once. All five steps below work without Rust, Python, PostgreSQL or a running service. The Live drop tab also falls back automatically when the service is unreachable or returns a server error.
+
+Live drop is clearly labeled `simulated demo data`: a paused snapshot with eight customers, ten inventory units, fixed hold deadlines and a simulated audit receipt. The revealed seed and ranked customer tickets use real SHA-256 hashes, verified in the browser. This is a walkthrough fixture, not a measured service run. Harness results still come exclusively from the report files.
+
+Service path (needs Rust, Node and PostgreSQL 16):
 
 ```powershell
 $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/dropqueue"
@@ -11,14 +21,14 @@ scripts/demo.ps1
 
 The script writes the three harness reports, starts the service, seeds a live drop with simulated customers for about two minutes, and opens http://localhost:5173.
 
-Results only (no database): `cd web; npm install; npm run dev`, then open http://localhost:5173/?tab=results. The Live drop tab shows "The service is not reachable" in this mode.
+Use the normal URL without `demo=1` to display a running service instead of the local snapshot.
 
 ## Click path
 
 1. **Harness results** tab. Point at the `simulated` chip, the FIFO and lottery bars for the 10, 60 and 250 ms groups, and the thin marks at each group's population share. The fault and load panels show `Requires PostgreSQL` until `scripts/demo.ps1` has run.
-2. **Live drop** tab. Read the drop KPIs, the inventory ledger (available, held, confirmed) and the audit chip with its receipt time.
+2. **Live drop** tab. Point at `simulated demo data`, then read the drop KPIs, the inventory ledger (available, held, confirmed) and the simulated audit chip with its receipt time.
 3. Queue: select the `holding` filter to show entries with a hold deadline, then `all`.
-4. Lottery proof: after the window closes, the three numbered steps show the commitment, the revealed seed and the in-browser `SHA-256(seed)` check.
+4. Scroll to **Lottery proof**. The demo window is already closed: the three numbered steps show the commitment, the revealed seed and the passing in-browser `SHA-256(seed)` check.
 5. Open **How lottery ranking works**, select Play, then Reset and Step. This is the "how it works" visual.
 
 ## Numbers to quote
