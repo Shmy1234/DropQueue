@@ -4,7 +4,7 @@
 
 | Available width | Operator workflow |
 |---|---|
-| Compact (320 to 519 CSS px) | Two named dashboard tabs and a drop picker above a single column. Inventory and audit come before the queue. Queue and proof remain readable tables with their own scroll regions. |
+| Compact (320 to 519 CSS px) | Two named dashboard tabs and a drop picker above a single column. Inventory and audit come before the queue. Queue and proof remain readable tables with their own scroll regions. Queue columns run position, customer, status, hold expiry, units, hold state, arrival, so a 375 px phone shows each entry's status without scrolling. At 320 px status needs a short horizontal scroll. |
 | Medium (520 to 760 CSS px) | Keep the selected drop and the same reading order. Fit more queue columns before scrolling. Stack the fairness comparisons and proof steps. |
 | Expanded (over 760 CSS px) | Use parallel fairness comparisons and proof steps. Give the live queue full width for customer references, status, and hold timing. Changing orientation keeps the current tab and drop. |
 
