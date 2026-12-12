@@ -5,34 +5,17 @@ import { createDemo } from "./demo";
 import { clock, money, percent } from "./format";
 import { useNow, usePolling } from "./hooks";
 import { Inventory } from "./Inventory";
+import { EventStream } from "./EventStream";
 import { Lottery } from "./Lottery";
 import { Queue } from "./Queue";
 import { Results } from "./Results";
 import { TABS, nextTabForKey, readInitialTab, type Tab } from "./tabs";
-import { applyTheme, nextTheme, readInitialTheme, themeToggleLabel, type Theme } from "./theme";
-import type { Board } from "./types";
+import type { Board, Proof } from "./types";
 
 function Logo() {
   return (
-    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="var(--brand)" />
-      <path d="M7 11h18v3a2 2 0 0 0 0 4v3H7v-3a2 2 0 0 0 0-4zM18 11v3m0 4v3" fill="none" stroke="var(--on-brand)" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
-function ThemeIcon({ theme }: { theme: Theme }) {
-  if (theme === "dark") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <path d="M2 8h24v3a3 3 0 0 0 0 6v3H2v-3a3 3 0 0 0 0-6zM18 8v3m0 2v2m0 2v3" fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -44,7 +27,7 @@ export function phaseLabel(phase: Board["drop"]["phase"]): string {
   return "Scheduled";
 }
 
-export function Kpis({ board }: { board: Board }) {
+export function Kpis({ board, onProof }: { board: Board; onProof?: () => void }) {
   const { drop } = board;
   const waiting = board.entries.filter((entry) => entry.status === "waiting").length;
   const admitted = board.entries.filter((entry) => entry.status === "admitted" || entry.status === "holding").length;
@@ -65,13 +48,16 @@ export function Kpis({ board }: { board: Board }) {
             <p className="eyebrow">Active drop</p>
             <h2 id="drop-status-heading" className="drop-name">{drop.name}</h2>
           </div>
-          <span className={`chip phase-${drop.phase}`}>{phaseLabel(drop.phase)}</span>
+          {onProof && <button type="button" className="primary" aria-haspopup="dialog" onClick={onProof}>Open lottery proof <span aria-hidden="true">&rarr;</span></button>}
         </div>
-        <dl className="drop-meta">
+        <div className="drop-context">
+          <span className={`chip phase-${drop.phase}`}>{phaseLabel(drop.phase)}</span>
+          <dl className="drop-meta">
           <div><dt>Drop ID</dt><dd className="mono wrap">{drop.drop_id}</dd></div>
           <div><dt>Opens (local)</dt><dd><time className="num" dateTime={drop.opens_at}>{clock(drop.opens_at)}</time></dd></div>
           <div><dt>Hold TTL</dt><dd className="num">{drop.hold_ttl_seconds} s</dd></div>
-        </dl>
+          </dl>
+        </div>
       </div>
       <dl className="kpis" aria-label="Drop status metrics">
         {items.map((item) => (
@@ -132,6 +118,41 @@ export function Problem({ error, retry, retrying = false }: { error: Error; retr
   );
 }
 
+function DropOperations({ board, now, inventory, demoProof }: {
+  board: Board;
+  now: number;
+  inventory: Omit<Parameters<typeof Inventory>[0], "drop">;
+  demoProof?: Proof;
+}) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [proofOpen, setProofOpen] = useState(false);
+  const showProof = () => {
+    sheet.current?.showModal();
+    setProofOpen(true);
+  };
+
+  return (
+    <>
+      <Kpis board={board} onProof={showProof} />
+      <div className="operations">
+        <Queue entries={board.entries} now={now} />
+        <aside className="operations-rail" aria-label="Drop activity and inventory">
+          <EventStream drop={board.drop} receivedAt={inventory.receivedAt} auditReceivedAt={inventory.auditReceivedAt} />
+          <Inventory drop={board.drop} {...inventory} />
+        </aside>
+      </div>
+      <dialog ref={sheet} className="proof-sheet" aria-labelledby="lottery-title" onClose={() => setProofOpen(false)}>
+        <div className="sheet-inner">
+          <form method="dialog" className="sheet-actions">
+            <button type="submit" className="secondary" autoFocus>Close proof</button>
+          </form>
+          <Lottery drop={board.drop} demoProof={demoProof} showReplay={proofOpen} />
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 function DemoLive() {
   const demo = usePolling(() => createDemo(Date.now()), "local-demo", 3600000);
   if (demo.error) return <Problem error={demo.error} retry={demo.retry} />;
@@ -140,13 +161,15 @@ function DemoLive() {
   return (
     <>
       <div className="toolbar">
-        <span className="chip chip-muted" role="status">simulated demo data</span>
+        <span className="chip chip-simulated" role="status">simulated demo data</span>
         <span className="small muted">Paused snapshot. Hold deadlines stay fixed for the walkthrough.</span>
       </div>
-      <Kpis board={board} />
-      <Inventory drop={board.drop} audit={audit} receivedAt={receivedAt} auditReceivedAt={receivedAt} source="Simulated demo board" />
-      <Queue entries={board.entries} now={now} />
-      <Lottery drop={board.drop} demoProof={proof} />
+      <DropOperations
+        board={board}
+        now={now}
+        inventory={{ audit, receivedAt, auditReceivedAt: receivedAt, source: "Simulated demo board", simulated: true }}
+        demoProof={proof}
+      />
     </>
   );
 }
@@ -216,19 +239,18 @@ function ServiceLive() {
         board.retry();
       }} />}
       {board.data && (
-        <>
-          <Kpis board={board.data} />
-          <Inventory
-            drop={board.data.drop}
-            audit={audit.data}
-            auditError={audit.error}
-            receivedAt={board.receivedAt}
-            auditReceivedAt={audit.receivedAt}
-            boardError={board.error}
-          />
-          <Queue entries={board.data.entries} now={now} />
-          <Lottery drop={board.data.drop} />
-        </>
+        <DropOperations
+          key={board.data.drop.drop_id}
+          board={board.data}
+          now={now}
+          inventory={{
+            audit: audit.data,
+            auditError: audit.error,
+            receivedAt: board.receivedAt,
+            auditReceivedAt: audit.receivedAt,
+            boardError: board.error,
+          }}
+        />
       )}
     </>
   );
@@ -236,17 +258,11 @@ function ServiceLive() {
 
 export interface AppProps {
   initialTab?: Tab;
-  initialTheme?: Theme;
 }
 
-export function App({ initialTab, initialTheme }: AppProps = {}) {
+export function App({ initialTab }: AppProps = {}) {
   const [tab, setTab] = useState<Tab>(() => initialTab ?? readInitialTab());
-  const [theme, setTheme] = useState<Theme>(() => initialTheme ?? readInitialTheme());
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ live: null, results: null });
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = nextTabForKey(tab, event.key);
@@ -295,23 +311,18 @@ export function App({ initialTab, initialTheme }: AppProps = {}) {
                 );
               })}
             </div>
-            <button
-              type="button"
-              className="theme-toggle"
-              aria-label={themeToggleLabel(theme)}
-              aria-pressed={theme === "light"}
-              onClick={() => setTheme((current) => nextTheme(current))}
-            >
-              <ThemeIcon theme={theme} />
-              <span>{theme === "dark" ? "Light" : "Dark"}</span>
-            </button>
           </div>
         </div>
       </header>
       <main id="main-content" tabIndex={-1}>
         {TABS.map((item) => (
           <div key={item.id} id={`panel-${item.id}`} className="tab-panel" role="tabpanel" aria-labelledby={`tab-${item.id}`} hidden={item.id !== tab} tabIndex={0}>
-            {item.id === tab && (tab === "live" ? <Live /> : <Results />)}
+            {item.id === tab && (tab === "live" ? (
+              <>
+                <div className="view-heading"><h2>Drop operations</h2></div>
+                <Live />
+              </>
+            ) : <Results />)}
           </div>
         ))}
       </main>

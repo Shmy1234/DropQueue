@@ -71,12 +71,10 @@ async function results(page, width, theme) {
   await meters.first().waitFor();
   assert.equal(await meters.count(), 6);
   await auditPage(page, "Harness results", width, theme);
-  const shot = path.join(output, `results-${theme}-${width}.png`);
+  const shot = path.join(output, `results-${width}.png`);
   await page.screenshot({ path: shot, fullPage: true });
   if (updateReadmeShots) {
-    if (width === 1440 && theme === "light") await copyFile(shot, path.join(docsImages, "results-light.png"));
-    if (width === 1440 && theme === "dark") await copyFile(shot, path.join(docsImages, "results-dark.png"));
-    if (width === 375 && theme === "dark") await copyFile(shot, path.join(docsImages, "results-mobile.png"));
+    await copyFile(shot, path.join(docsImages, width === 1440 ? "results-light.png" : "results-mobile.png"));
   }
 
   let fail = true;
@@ -90,14 +88,42 @@ async function results(page, width, theme) {
   await reload.press("Enter");
   await page.getByRole("alert").waitFor({ state: "hidden" });
   await focused(reload);
+}
 
-  const themeButton = page.getByRole("button", { name: /Switch to .* theme/ });
-  await themeButton.press("Enter");
-  await page.waitForFunction((previous) => document.documentElement.dataset.theme !== previous, theme);
-  await page.reload();
-  await meters.first().waitFor();
-  assert.notEqual(await page.locator("html").getAttribute("data-theme"), theme);
-  await themeButton.press("Enter");
+async function demo(page, width, theme) {
+  await page.goto(`${base}/?demo=1&tab=live`);
+  await page.getByText("simulated demo data").waitFor();
+  await page.locator(".ledger-table tbody tr").first().waitFor();
+  await auditPage(page, "Simulated demo drop", width, theme);
+  const shot = path.join(output, `live-demo-${width}.png`);
+  await page.screenshot({ path: shot });
+  const open = page.getByRole("button", { name: "Open lottery proof" });
+  await open.press("Enter");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("SHA-256(seed) equals", { exact: false }).waitFor();
+  await page.waitForTimeout(300);
+  await auditPage(page, "Simulated demo proof sheet", width, theme);
+  const proofShot = path.join(output, `proof-sheet-${width}.png`);
+  await page.screenshot({ path: proofShot });
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  await focused(open);
+  if (updateReadmeShots) {
+    await copyFile(shot, path.join(docsImages, width === 1440 ? "results-dark.png" : "live-mobile.png"));
+    await copyFile(proofShot, path.join(docsImages, width === 1440 ? "proof-sheet.png" : "proof-sheet-mobile.png"));
+  }
+}
+
+async function openProof(page) {
+  if (await page.getByRole("dialog").isVisible()) return;
+  await page.getByRole("button", { name: "Open lottery proof" }).press("Enter");
+  await page.getByRole("dialog").waitFor();
+}
+
+async function closeProof(page) {
+  if (!(await page.getByRole("dialog").isVisible())) return;
+  await page.getByRole("button", { name: "Close proof" }).press("Enter");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
 }
 
 async function live(page, width, theme) {
@@ -111,6 +137,7 @@ async function live(page, width, theme) {
     const [dropId, endpoint] = id.slice(1).split("/");
     if (!dropId) {
       if (listMode === "unreachable") return route.abort("failed");
+      if (listMode === "unauthorized") return route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } });
       if (listMode === "retrying") {
         await new Promise((resolve) => { retryDrops = resolve; });
         return route.fulfill({ json: { drops } });
@@ -144,7 +171,6 @@ async function live(page, width, theme) {
 
   await page.goto(base);
   await page.getByRole("heading", { name: drops[0].name }).waitFor();
-  await page.getByText("SHA-256(seed) equals", { exact: false }).waitFor();
   await page.locator(".inventory-source time").waitFor();
   await page.locator(".audit-line time").waitFor();
   await page.keyboard.press("Tab");
@@ -165,13 +191,9 @@ async function live(page, width, theme) {
   await focused(page.getByRole("button", { name: "all 2", exact: true }));
   const queue = page.getByRole("region", { name: "Queue entries, scrollable" });
   await queue.focus();
-  if (width === 375) {
-    await queue.press("ArrowRight");
-    await page.waitForFunction(() => document.querySelector('[aria-label="Queue entries, scrollable"]').scrollLeft > 0);
-    await queue.press("ArrowLeft");
-    await page.waitForFunction(() => document.querySelector('[aria-label="Queue entries, scrollable"]').scrollLeft === 0);
-  }
 
+  await openProof(page);
+  await page.getByText("SHA-256(seed) equals", { exact: false }).waitFor();
   await page.locator("summary").filter({ hasText: "Proof: 1 lottery positions" }).press("Enter");
   await page.locator("summary").filter({ hasText: "How lottery ranking works" }).press("Enter");
   const example = page.locator(".ticket-explainer");
@@ -200,7 +222,8 @@ async function live(page, width, theme) {
   await example.getByRole("status").getByText("Ticket order: C, B, A").waitFor();
   await page.getByRole("cell", { name: hash(Buffer.concat([seed, Buffer.from(entries[0].customer_ref)])) }).waitFor();
   await auditPage(page, "Live proof and populated queue", width, theme);
-  await page.screenshot({ path: path.join(output, `live-fixture-${theme}-${width}.png`), fullPage: true });
+  await page.screenshot({ path: path.join(output, `live-fixture-${width}.png`) });
+  await closeProof(page);
 
   boardFail = true;
   auditFail = true;
@@ -211,14 +234,19 @@ async function live(page, width, theme) {
   boardFail = false;
 
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await openProof(page);
+  await page.locator("summary").filter({ hasText: "How lottery ranking works" }).press("Enter");
   await reset.press("Enter");
   assert.equal(await play.isDisabled(), true);
   await step.press("Enter");
   await readOrder(["C", "B", "A"]);
   assert.equal(await exampleTickets.evaluate((list) => list.getAnimations({ subtree: true }).length), 0);
+  await closeProof(page);
   const picker = page.getByRole("combobox", { name: "Drop" });
   await picker.selectOption(drops[1].drop_id);
+  await openProof(page);
   await page.getByText("Seed sealed until the window closes").waitFor();
+  await closeProof(page);
   assert.equal(await page.getByRole("heading", { name: drops[0].name }).count(), 0);
   await page.getByText("Audit unavailable.", { exact: false }).waitFor();
   assert.equal(await page.getByText("Oversell = 0 units. Audit clean").count(), 0);
@@ -227,7 +255,9 @@ async function live(page, width, theme) {
   auditFail = false;
   proofMismatch = true;
   await picker.selectOption(drops[0].drop_id);
+  await openProof(page);
   await page.getByText("Commitment mismatch.", { exact: false }).waitFor();
+  await closeProof(page);
   listMode = "loading";
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("Loading drops...").waitFor();
@@ -235,8 +265,12 @@ async function live(page, width, theme) {
   await auditPage(page, "Empty drop list", width, theme);
   listMode = "unreachable";
   await page.reload();
-  await page.getByRole("heading", { name: "The service is not reachable" }).waitFor();
-  await auditPage(page, "Unreachable service", width, theme);
+  await page.getByText("simulated demo data").waitFor();
+  await auditPage(page, "Unreachable service falls back to demo", width, theme);
+  listMode = "unauthorized";
+  await page.reload();
+  await page.getByRole("heading", { name: "The operator key was refused" }).waitFor();
+  await auditPage(page, "Refused operator key", width, theme);
   listMode = "retrying";
   const tryAgain = page.getByRole("button", { name: "Try again" });
   await tryAgain.press("Enter");
@@ -253,16 +287,16 @@ async function main() {
   await mkdir(output, { recursive: true });
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    for (const width of [1440, 375]) {
-      for (const theme of ["dark", "light"]) {
-        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
-        page.setDefaultTimeout(6000);
-        try {
-          await results(page, width, theme);
-          await live(page, width, theme);
-        } finally {
-          await page.close();
-        }
+    for (const width of [1440, 390]) {
+      const theme = "fixed palette";
+      const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      page.setDefaultTimeout(6000);
+      try {
+        await results(page, width, theme);
+        await demo(page, width, theme);
+        await live(page, width, theme);
+      } finally {
+        await page.close();
       }
     }
   } finally {

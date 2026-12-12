@@ -63,22 +63,19 @@ const SAMPLE_BOARD: Board = {
 };
 
 describe("App shell and live board components", () => {
-  it("renders accessible tablist, skip link, and theme toggle in dark and light modes", () => {
-    const darkHtml = renderToStaticMarkup(<App initialTab="live" initialTheme="dark" />);
-    expect(darkHtml).toContain('href="#main-content"');
-    expect(darkHtml).toContain('role="tablist"');
-    expect(darkHtml).toContain('id="tab-live"');
-    expect(darkHtml).toContain('aria-selected="true"');
-    expect(darkHtml).toContain('aria-controls="panel-live"');
-    expect(darkHtml).toContain('role="tabpanel"');
-    expect(darkHtml).toContain('aria-label="Switch to light theme"');
-    expect(darkHtml).toContain('aria-pressed="false"');
+  it("renders accessible view tabs and skip navigation in the fixed palette", () => {
+    const liveHtml = renderToStaticMarkup(<App initialTab="live" />);
+    expect(liveHtml).toContain('href="#main-content"');
+    expect(liveHtml).toContain('role="tablist"');
+    expect(liveHtml).toContain('id="tab-live"');
+    expect(liveHtml).toContain('aria-selected="true"');
+    expect(liveHtml).toContain('aria-controls="panel-live"');
+    expect(liveHtml).toContain('role="tabpanel"');
+    expect(liveHtml).not.toContain("theme-toggle");
 
-    const lightHtml = renderToStaticMarkup(<App initialTab="results" initialTheme="light" />);
-    expect(lightHtml).toContain('id="panel-results"');
-    expect(lightHtml).toContain('aria-labelledby="tab-results"');
-    expect(lightHtml).toContain('aria-label="Switch to dark theme"');
-    expect(lightHtml).toContain('aria-pressed="true"');
+    const resultsHtml = renderToStaticMarkup(<App initialTab="results" />);
+    expect(resultsHtml).toContain('id="panel-results"');
+    expect(resultsHtml).toContain('aria-labelledby="tab-results"');
   });
 
   it("renders drop status banner and KPI metrics for all phases", () => {
@@ -161,6 +158,8 @@ describe("App shell and live board components", () => {
     expect(fullHtml).toContain("cust-001");
     expect(fullHtml).toContain("cust-002");
     expect(fullHtml).toContain("120 s");
+    expect(fullHtml).toContain("15:05:00 UTC");
+    expect(fullHtml).toContain('dateTime="2030-01-01T15:05:00Z"');
     expect(fullHtml).toContain('role="group"');
     expect(fullHtml).toContain('aria-label="Filter by status"');
 

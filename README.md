@@ -6,7 +6,7 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 **Rust / Axum / PostgreSQL 16 / React + TypeScript + Vite / local operator showcase**
 **Sahil Regonda ([Shmy1234](https://github.com/Shmy1234))** ? [Architecture](docs/architecture.md) ? [Design decisions](docs/adr/) ? [Walkthrough](docs/video-notes.md)
 
-![DropQueue operator dashboard: FIFO versus lottery win share by latency group](docs/images/results-light.png)
+![DropQueue operator dashboard: queue ledger, event stream and inventory for a simulated drop](docs/images/results-dark.png)
 
 ## Headline Performance & Verification Metrics
 
@@ -83,14 +83,18 @@ The dashboard runs at `http://localhost:5173/?demo=1&tab=results`. In restricted
 
 1. In **Harness results**, compare FIFO and lottery bars against each latency group's population marker. Check the **simulated** label and unavailable fault/load panels.
 2. Open **Live drop** and inspect the eight-customer snapshot, inventory ledger, simulated audit receipt and **holding** queue filter.
-3. Scroll to **Lottery proof**: inspect commitment, revealed seed and passing in-browser SHA-256 check.
-4. Open **How lottery ranking works**; use **Play**, **Reset** and **Step** to explore the conceptual arrival-to-hash ordering illustration.
+3. Select **Open lottery proof**: the side sheet shows the commitment, revealed seed and passing in-browser SHA-256 check.
+4. In the sheet, open **How lottery ranking works**; use **Play**, **Reset** and **Step** to explore the conceptual arrival-to-hash ordering illustration.
 
 `demo=1` explicitly selects the fixture. Normal URLs use the service when available and fall back to clearly labeled simulated data on connection/server errors.
 
-| Dark theme | Mobile, 375px |
+| Harness results | Lottery proof sheet |
 | --- | --- |
-| ![DropQueue dark harness results](docs/images/results-dark.png) | ![DropQueue mobile harness results](docs/images/results-mobile.png) |
+| ![DropQueue harness results: FIFO versus lottery win share by latency group](docs/images/results-light.png) | ![DropQueue lottery proof side sheet](docs/images/proof-sheet.png) |
+
+| Live drop, 390px | Harness results, 390px |
+| --- | --- |
+| ![DropQueue mobile live drop](docs/images/live-mobile.png) | ![DropQueue mobile harness results](docs/images/results-mobile.png) |
 
 For the service-backed path, install Rust per [rust-toolchain.toml](rust-toolchain.toml), Node and PostgreSQL 16 with database-creation permission:
 

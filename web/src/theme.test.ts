@@ -1,65 +1,53 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  THEME_STORAGE_KEY,
-  applyTheme,
-  nextTheme,
-  parseTheme,
-  resolveInitialTheme,
-  themeToggleLabel,
-} from "./theme";
 
-describe("theme", () => {
-  it("parses only dark or light theme values", () => {
-    expect(parseTheme("dark")).toBe("dark");
-    expect(parseTheme("light")).toBe("light");
-    expect(parseTheme("system")).toBeNull();
-    expect(parseTheme("")).toBeNull();
-    expect(parseTheme(null)).toBeNull();
-    expect(parseTheme(undefined)).toBeNull();
+const css = readFileSync(new URL("./styles.css", import.meta.url), "utf-8");
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf-8");
+
+function token(name: string): string {
+  const match = css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
+  if (!match) throw new Error(`missing token ${name}`);
+  return match[1];
+}
+
+function luminance(hex: string): number {
+  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
+  const [r, g, b] = channels.map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(first: string, second: string): number {
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+describe("fixed palette", () => {
+  it("defines a single palette with no theme selectors", () => {
+    expect(css).not.toMatch(/data-theme/);
+    expect(css.match(/^:root\s*\{/gm)).toHaveLength(1);
   });
 
-  it("resolves initial theme with query > storage > media precedence", () => {
-    expect(resolveInitialTheme("?theme=light", "dark", false)).toBe("light");
-    expect(resolveInitialTheme("?theme=dark", "light", true)).toBe("dark");
-    expect(resolveInitialTheme("?theme=invalid", "light", false)).toBe("light");
-    expect(resolveInitialTheme("", "dark", true)).toBe("dark");
-    expect(resolveInitialTheme("", null, true)).toBe("light");
-    expect(resolveInitialTheme("", null, false)).toBe("dark");
+  it("has no prefers-color-scheme branches", () => {
+    expect(css).not.toMatch(/prefers-color-scheme/);
+    expect(html).not.toMatch(/prefers-color-scheme/);
   });
 
-  it("toggles between dark and light with descriptive ARIA labels", () => {
-    expect(nextTheme("dark")).toBe("light");
-    expect(nextTheme("light")).toBe("dark");
-    expect(themeToggleLabel("dark")).toBe("Switch to light theme");
-    expect(themeToggleLabel("light")).toBe("Switch to dark theme");
+  it("declares a light-only color scheme in the document", () => {
+    expect(html).toContain('<meta name="color-scheme" content="light" />');
+    expect(css).toMatch(/color-scheme:\s*light;/);
   });
 
-  it("applies theme to document and localStorage safely when available", () => {
-    const dataset: Record<string, string> = {};
-    const style: Record<string, string> = {};
-    const stored = new Map<string, string>();
-    const prevDoc = globalThis.document;
-    const prevWin = globalThis.window;
-    Object.defineProperty(globalThis, "document", {
-      configurable: true,
-      value: { documentElement: { dataset, style } },
-    });
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: {
-        localStorage: {
-          setItem: (key: string, value: string) => stored.set(key, value),
-        },
-      },
-    });
-    try {
-      applyTheme("light");
-      expect(dataset.theme).toBe("light");
-      expect(style.colorScheme).toBe("light");
-      expect(stored.get(THEME_STORAGE_KEY)).toBe("light");
-    } finally {
-      Object.defineProperty(globalThis, "document", { configurable: true, value: prevDoc });
-      Object.defineProperty(globalThis, "window", { configurable: true, value: prevWin });
+  it("keeps body and status text at 4.5:1 or better on page and panel surfaces", () => {
+    const text = ["text", "text-secondary", "text-muted", "brand", "success", "warning", "danger", "info"];
+    for (const surface of ["canvas", "surface"]) {
+      for (const name of text) {
+        expect(contrast(token(name), token(surface)), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
+    expect(contrast(token("on-brand"), token("brand"))).toBeGreaterThanOrEqual(4.5);
+    for (const tone of ["success", "warning", "danger", "info"]) {
+      expect(contrast(token(tone), token(`${tone}-subtle`)), `${tone} chip`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(token("brand-hover"), token("brand-subtle"))).toBeGreaterThanOrEqual(4.5);
   });
 });

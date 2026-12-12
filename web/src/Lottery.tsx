@@ -27,27 +27,27 @@ function useCommitmentCheck(seed: string | null, commitment: string): Check | nu
   return result?.seed === seed && result.commitment === commitment ? result.check : "checking";
 }
 
-export function Lottery({ drop, demoProof }: { drop: DropStatus; demoProof?: Proof }) {
+export function Lottery({ drop, demoProof, showReplay = true }: { drop: DropStatus; demoProof?: Proof; showReplay?: boolean }) {
   const revealed = drop.seed !== null;
   const proof = usePolling(revealed ? () => demoProof ? Promise.resolve(demoProof) : readProof(drop.drop_id) : null, `${drop.drop_id}:${revealed}`, 5000);
   const check = useCommitmentCheck(drop.seed, drop.seed_commitment);
   return (
-    <section className="panel" aria-labelledby="lottery-title">
+    <section className="lottery" aria-labelledby="lottery-title">
       <div className="panel-head">
         <h2 id="lottery-title">Lottery proof</h2>
         <span className={revealed ? "chip chip-ok" : "chip chip-muted"}>{revealed ? "Seed revealed" : "Seed sealed until the window closes"}</span>
       </div>
       <dl className="proof-steps">
         <div>
-          <dt><b className="mono" aria-hidden="true">01</b> Commitment (SHA-256 of seed)</dt>
+          <dt>Commitment (SHA-256 of seed)</dt>
           <dd className="mono wrap">{drop.seed_commitment}</dd>
         </div>
         <div>
-          <dt><b className="mono" aria-hidden="true">02</b> Seed</dt>
+          <dt>Seed</dt>
           <dd className={revealed ? "mono wrap" : "muted"}>{drop.seed ?? "not revealed yet"}</dd>
         </div>
         <div>
-          <dt><b className="mono" aria-hidden="true">03</b> Check in this browser</dt>
+          <dt>Check in this browser</dt>
           <dd><span role="status">
             {check === null && "Available once the seed is revealed."}
             {check === "checking" && "Recomputing SHA-256."}
@@ -92,7 +92,7 @@ export function Lottery({ drop, demoProof }: { drop: DropStatus; demoProof?: Pro
           </div>
         </details>
       ) : <p className="muted small">No entries joined during the lottery window.</p>)}
-      <TicketOrder />
+      {showReplay && <TicketOrder />}
     </section>
   );
 }

@@ -34,7 +34,10 @@ export function Queue({
   return (
     <section className="panel queue-panel" aria-labelledby="queue-title">
       <div className="panel-head">
-        <h2 id="queue-title">Queue</h2>
+        <div>
+          <h2 id="queue-title">Queue ledger</h2>
+          <p className="small muted">Admission order, reservations and hold deadlines</p>
+        </div>
         <div className="filters" role="group" aria-label="Filter by status">
           {QUEUE_STATUSES.map((status) => (
             <button key={status} ref={status === "all" ? allFilter : undefined} type="button" className={filter === status ? "filter on" : "filter"} aria-pressed={filter === status} onClick={() => setFilter(status)}>
@@ -54,7 +57,7 @@ export function Queue({
         </div>
       ) : (
         <div className="table-wrap" role="region" tabIndex={0} aria-label="Queue entries, scrollable">
-          <table>
+          <table className="ledger-table">
             <caption className="sr-only">
               Showing {shown.length} of {entries.length} queue entries by position
             </caption>
@@ -63,7 +66,7 @@ export function Queue({
                 <th scope="col" className="num">Position</th>
                 <th scope="col">Customer</th>
                 <th scope="col">Status</th>
-                <th scope="col" className="num">Expires in</th>
+                <th scope="col">Hold deadline</th>
                 <th scope="col" className="num">Units</th>
                 <th scope="col">Hold</th>
                 <th scope="col">Arrival</th>
@@ -72,17 +75,26 @@ export function Queue({
             <tbody>
               {shown.map((entry) => {
                 const remaining = entry.hold_state === "held" ? secondsUntil(entry.expires_at, now) : null;
+                const expiresAt = Date.parse(entry.expires_at ?? "");
+                const deadline = Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : null;
                 return (
-                  <tr key={entry.customer_ref}>
-                    <td className="num">{entry.position ?? "sealed"}</td>
-                    <td className="mono">{entry.customer_ref}</td>
-                    <td>
+                  <tr key={entry.customer_ref} className={`row-${entry.status}`}>
+                    <td className="num" data-label="Position">{entry.position ?? "sealed"}</td>
+                    <td className="mono customer" data-label="Customer">{entry.customer_ref}</td>
+                    <td data-label="Status">
                       <span className={`status status-${entry.status}`}>{label(entry.status)}</span>
                     </td>
-                    <td className="num">{remaining !== null && <time dateTime={entry.expires_at ?? undefined} title={entry.expires_at ?? undefined}>{remaining} s</time>}</td>
-                    <td className="num">{entry.quantity ?? ""}</td>
-                    <td>{entry.hold_state ?? "none"}</td>
-                    <td>{entry.arrival}</td>
+                    <td className="deadline" data-label="Hold deadline">
+                      {deadline ? (
+                        <time className="mono" dateTime={entry.expires_at ?? undefined}>
+                          {deadline.slice(11, 19)} UTC
+                          <span className="muted">{deadline.slice(0, 10)}{remaining !== null && ` / ${remaining} s`}</span>
+                        </time>
+                      ) : <span className="muted">None</span>}
+                    </td>
+                    <td className="num" data-label="Units">{entry.quantity ?? ""}</td>
+                    <td data-label="Hold">{entry.hold_state ?? "none"}</td>
+                    <td data-label="Arrival">{entry.arrival}</td>
                   </tr>
                 );
               })}
