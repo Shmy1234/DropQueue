@@ -1,13 +1,14 @@
 import { clock, percent } from "./format";
 import type { Audit, DropStatus } from "./types";
 
-export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt, boardError }: {
+export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt, boardError, source = "Service board" }: {
   drop: DropStatus;
   audit: Audit | null;
   auditError?: Error | null;
   receivedAt?: string | null;
   auditReceivedAt?: string | null;
   boardError?: Error | null;
+  source?: string;
 }) {
   const total = Math.max(drop.units_total, 1);
   const parts = [
@@ -20,7 +21,7 @@ export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt
       <div className="panel-head">
         <h2 id="inventory-title">Inventory</h2>
         <p className="small muted inventory-source">
-          Service board
+          {source}
           {receivedAt && <> · Received <time dateTime={receivedAt}>{clock(receivedAt)}</time> local</>}
           {boardError && <> · <span className="bad-text">Stale, retrying</span></>}
         </p>
