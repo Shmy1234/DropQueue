@@ -96,7 +96,7 @@ function Room({ id }: { id: string }) {
       {hold && <p>{hold.quantity} units &middot; {money(hold.amount_minor, hold.currency)} &middot; Reference {entry?.hold_id}</p>}
       {hold?.status === "held" && <>
         <p role="timer">{remaining} seconds left to pay</p>
-        <p role="status">{remaining <= 10 ? "Your hold is about to expire." : ""}</p>
+        <p role="status">{remaining === 0 ? "Payment window closed. Checking reservation status." : remaining <= 10 ? "Your hold is about to expire." : ""}</p>
         {simulator.data ? <button className="primary" disabled={busy || !!poll.error || !remaining} onClick={() => void submit(endpoint + "/simulate", {})}>Simulate payment</button> : <p>Waiting for payment confirmation from the provider.</p>}
         <button disabled={busy || !!poll.error || !remaining} onClick={() => void submit(endpoint + "/release", {})}>Release hold</button>
       </>}

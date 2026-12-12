@@ -5,6 +5,7 @@ import { App } from "./App";
 import "./styles.css";
 
 const drop = new URLSearchParams(location.search).get("drop");
+if (drop !== null) document.title = 'DropQueue customer waiting room';
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
