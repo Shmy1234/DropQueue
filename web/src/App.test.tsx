@@ -200,5 +200,12 @@ describe("App shell and live board components", () => {
       <Problem error={new ApiError(503, "unavailable")} retry={() => undefined} />,
     );
     expect(serverHtml).toContain("503 unavailable");
+
+    const retryingHtml = renderToStaticMarkup(
+      <Problem error={new ApiError(0, "unreachable")} retrying retry={() => undefined} />,
+    );
+    expect(retryingHtml).toContain('aria-disabled="true"');
+    expect(retryingHtml).toContain("Retrying...");
+    expect(retryingHtml).not.toContain("Try again");
   });
 });

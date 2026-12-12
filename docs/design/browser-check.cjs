@@ -105,11 +105,16 @@ async function live(page, width, theme) {
   let proofMismatch = false;
   let boardFail = false;
   let auditFail = false;
+  let retryDrops;
   await page.route("**/api/v1/drops**", async (route) => {
     const [, id] = new URL(route.request().url()).pathname.split("/drops");
     const [dropId, endpoint] = id.slice(1).split("/");
     if (!dropId) {
       if (listMode === "unreachable") return route.abort("failed");
+      if (listMode === "retrying") {
+        await new Promise((resolve) => { retryDrops = resolve; });
+        return route.fulfill({ json: { drops } });
+      }
       if (listMode === "loading") {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return route.fulfill({ json: { drops: [] } });
@@ -232,9 +237,16 @@ async function live(page, width, theme) {
   await page.reload();
   await page.getByRole("heading", { name: "The service is not reachable" }).waitFor();
   await auditPage(page, "Unreachable service", width, theme);
+  listMode = "retrying";
+  const tryAgain = page.getByRole("button", { name: "Try again" });
+  await tryAgain.press("Enter");
+  const retrying = page.getByRole("button", { name: "Retrying..." });
+  await retrying.waitFor();
+  await focused(retrying);
   listMode = "normal";
-  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  retryDrops();
   await page.getByRole("heading", { name: drops[0].name }).waitFor();
+  await focused(page.getByRole("combobox", { name: "Drop" }));
 }
 
 async function main() {
