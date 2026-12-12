@@ -29,13 +29,8 @@ export function phaseLabel(phase: Board["drop"]["phase"]): string {
 
 export function Kpis({ board, onProof }: { board: Board; onProof?: () => void }) {
   const { drop } = board;
-  const waiting = board.entries.filter((entry) => entry.status === "waiting").length;
-  const admitted = board.entries.filter((entry) => entry.status === "admitted" || entry.status === "holding").length;
   const committed = drop.units_total > 0 ? (drop.units_confirmed + drop.units_held) / drop.units_total : 0;
   const items = [
-    { label: "Queue depth", value: String(waiting), unit: `${admitted} active` },
-    { label: "Admission frontier", value: String(drop.admission_frontier), unit: "position" },
-    { label: "Entries", value: String(drop.entries), unit: "joined" },
     { label: "Committed", value: percent(committed), unit: `${drop.units_confirmed + drop.units_held}/${drop.units_total} units` },
     { label: "Price", value: money(drop.unit_price_minor, drop.currency), unit: `TTL ${drop.hold_ttl_seconds}s` },
     { label: "Window closes", value: clock(drop.window_closes_at), unit: "local time" },
@@ -59,9 +54,9 @@ export function Kpis({ board, onProof }: { board: Board; onProof?: () => void })
           </dl>
         </div>
       </div>
-      <dl className="kpis" aria-label="Drop status metrics">
+      <dl className="drop-meta drop-terms" aria-label="Drop status metrics">
         {items.map((item) => (
-          <div key={item.label} className="kpi">
+          <div key={item.label}>
             <dt>{item.label}</dt>
             <dd>
               <span className="num">{item.value}</span> <span className="muted small">{item.unit}</span>
@@ -135,7 +130,7 @@ function DropOperations({ board, now, inventory, demoProof }: {
     <>
       <Kpis board={board} onProof={showProof} />
       <div className="operations">
-        <Queue entries={board.entries} now={now} />
+        <Queue drop={board.drop} entries={board.entries} now={now} />
         <aside className="operations-rail" aria-label="Drop activity and inventory">
           <EventStream drop={board.drop} receivedAt={inventory.receivedAt} auditReceivedAt={inventory.auditReceivedAt} />
           <Inventory drop={board.drop} {...inventory} />
