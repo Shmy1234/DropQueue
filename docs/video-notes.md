@@ -26,10 +26,10 @@ Use the normal URL without `demo=1` to display a running service instead of the 
 ## Click path
 
 1. **Harness results** tab. Point at the `simulated` chip, the FIFO and lottery bars for the 10, 60 and 250 ms groups, and the thin marks at each group's population share. The fault and load panels show `Requires PostgreSQL` until `scripts/demo.ps1` has run.
-2. **Live drop** tab. Point at `simulated demo data`, then read the drop KPIs, the inventory ledger (available, held, confirmed) and the simulated audit chip with its receipt time.
+2. **Live drop** tab. Point at `simulated demo data`, then read the drop KPIs, the queue ledger, the event stream and the inventory panel (available, held, confirmed) with the simulated audit chip and its receipt time.
 3. Queue: select the `holding` filter to show entries with a hold deadline, then `all`.
-4. Scroll to **Lottery proof**. The demo window is already closed: the three numbered steps show the commitment, the revealed seed and the passing in-browser `SHA-256(seed)` check.
-5. Open **How lottery ranking works**, select Play, then Reset and Step. This is the "how it works" visual.
+4. Select **Open lottery proof** beside the drop name. The side sheet shows the commitment, the revealed seed and the passing in-browser `SHA-256(seed)` check, because the demo window is already closed.
+5. In the sheet, open **How lottery ranking works**, select Play, then Reset and Step. Close the sheet with **Close proof** or Escape. This is the "how it works" visual.
 
 ## Numbers to quote
 
