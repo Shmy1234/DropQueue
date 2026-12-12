@@ -1,25 +1,50 @@
-# DropQueue
+# DropQueue | Fair Admission. Transactional Reservations. Auditable Outcomes.
 
-Fault-tolerant reservation infrastructure for limited drops: a fair admission queue and a transactional reservation engine (Rust, Axum, PostgreSQL) that cannot oversell, even through retries, duplicate and late payment webhooks, and process kills.
+A limited drop must survive simultaneous buyers, expiring holds, duplicate payments and process restarts without confusing admission fairness with inventory correctness.
+DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reservation engine, with database invariants and a fault harness designed to make both inspectable.
 
-![Harness results view in light theme: FIFO vs lottery win share by latency group](docs/images/results-light.png)
+**Rust / Axum / PostgreSQL 16 / React + TypeScript + Vite / local operator showcase**
+**Sahil Regonda ([Shmy1234](https://github.com/Shmy1234))** ? [Architecture](docs/architecture.md) ? [Design decisions](docs/adr/) ? [Walkthrough](docs/video-notes.md)
 
-<p>
-  <img src="docs/images/results-dark.png" alt="Harness results view in dark theme" width="68%">
-  <img src="docs/images/results-mobile.png" alt="Harness results view at 375 px width" width="24%">
-</p>
+![DropQueue operator dashboard: FIFO versus lottery win share by latency group](docs/images/results-light.png)
 
-## Problem
-When a limited drop opens, thousands of customers press "buy" in the same second. Typical systems sell more units than exist, confirm one payment twice, lose a paid order after a crash, or rank customers by network latency. Organizers cannot prove afterwards that the sale was correct or fair.
+## Headline Performance & Verification Metrics
 
-## What it does
-- **Provably fair admission.** The operator commits to a seed (`SHA-256(seed)`) before the sale. Entries that join during the lottery window are ranked by `SHA-256(seed || customer reference)`; later arrivals queue first come, first served. After the window closes the seed is revealed and anyone can recompute the order.
-- **Holds with deadlines.** Admitted customers hold units for a limited time. A signed payment webhook confirms the hold, or the hold expires and the units return. Due transitions take effect at the moment they become due on the injected clock, so a restart changes nothing.
-- **Invariants live in the database.** One row per unit, check and foreign-key constraints, a confirmation table keyed by hold, idempotency responses written in the same transaction as the change they describe.
-- **Fault harness.** Seeded plans kill and restart the real service process, duplicate and delay webhooks past hold deadlines, then audit the database directly.
-- **Operator dashboard** (React, Vite, TypeScript): live inventory, queue, lottery proof check in the browser, audit status and harness results, every number labelled measured or simulated.
+**Fairness is simulated; service fault and load measurements have not been run for these README results.** Source: [fairness.json](web/public/data/fairness.json). The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
 
-## Architecture
+| Latency group | Population share | FIFO unit win share | Lottery unit win share | Provenance |
+| --- | ---: | ---: | ---: | --- |
+| Fast, 10 ms | 33.4% | 91.3% | 33.3% | simulated |
+| Medium, 60 ms | 33.4% | 8.7% | 32.9% | simulated |
+| Slow, 250 ms | 33.3% | 0.0% | 33.8% | simulated |
+
+Percentages are rounded independently. Reproduce the committed fairness experiment without PostgreSQL after building the harness:
+
+```sh
+cargo build --bin dropqueue-harness
+cargo run --bin dropqueue-harness -- fairness --seeds 1-30 --customers 2000 --units 200 --report web/public/data/fairness.json
+```
+
+| Evidence boundary | Result | Reproduction / source |
+| --- | --- | --- |
+| Oversell, double confirmation, idempotency mismatch, lost confirmation under faults | **measured: not yet run** | `scripts/demo.ps1 -Seeds 200` or `SEEDS=200 scripts/demo.sh` with PostgreSQL |
+| Hold latency p50 / p95 / p99 and goodput | **measured: not yet run** | Same script: load run uses 300 customers, 30 units, concurrency 32 |
+| Zero-Postgres live-drop walkthrough | 8 customers, 10 inventory units, paused deadlines and simulated audit receipt | **simulated demo data**; [demo.ts](web/src/demo.ts) |
+| Web verification | 25 Vitest tests passed; production build passed | Recorded local run; `npm --prefix web test`, `npm --prefix web run build` |
+| Browser walkthrough | 0 axe violations, no horizontal overflow at 1440px | Recorded headless Chrome run; [PROGRESS.md](PROGRESS.md) |
+
+The fixture uses real SHA-256 commitment and customer ticket hashes, verified in the browser. Its audit receipt and inventory are simulated. Harness panels remain tied exclusively to report files and show **Requires PostgreSQL** until fault/load reports exist.
+
+## Key Engineering Highlights & Tradeoffs
+
+- **Fairness with a verifiable commitment.** Publish `SHA-256(seed)` before admission; rank lottery-window entrants by `SHA-256(seed || customer reference)`; reveal the seed after closing so the order can be recomputed. Later arrivals queue FIFO. This removes the modeled latency advantage inside the window without solving identity/Sybil abuse.
+- **Correctness at the transaction boundary.** One row per unit, check/foreign-key constraints, confirmations keyed by hold, and idempotency responses committed with their state changes keep retries tied to durable outcomes.
+- **Deliberate per-drop serialization.** A PostgreSQL row lock serializes operations on one drop, simplifying invariant reasoning while bounding throughput by transaction latency. See [ADR 0005](docs/adr/0005-per-drop-row-lock.md).
+- **Time is an injected dependency.** Hold and payment deadlines take effect when due on the injected clock. Domain rules stay pure and synchronous; SQL does not choose business time using `now()`.
+- **Faults are an experiment, not a badge.** The harness spawns, kills and restarts the real service, duplicates/delays signed webhooks and audits PostgreSQL directly. The machinery exists; no fault success rate or service latency is claimed without a report.
+
+## System Architecture
+
 ```mermaid
 flowchart LR
   C[Customers] -->|HTTP + entry token| H
@@ -36,39 +61,72 @@ flowchart LR
 ```
 Design records: [docs/spec.md](docs/spec.md), [docs/architecture.md](docs/architecture.md), [docs/adr/](docs/adr/).
 
-## Quick start
-Needs Rust (see `rust-toolchain.toml`), Node 20+, and a PostgreSQL 16 server you can create databases on.
+| Module | Responsibility |
+| --- | --- |
+| [crates/domain](crates/domain) | Pure lottery/frontier rules and state machines |
+| [crates/app](crates/app) | Ports, use cases and application models |
+| [crates/db](crates/db) | PostgreSQL adapter, constraints and migrations |
+| [crates/http](crates/http) | Axum routes, authentication and idempotency envelope |
+| [src](src) | Service composition and fault/load/fairness harness binaries |
+| [web](web) | Operator dashboard, proof verification and labeled demo fixture |
+| [acceptance](acceptance), [tests/workflow.rs](tests/workflow.rs) | Owner's black-box suite and database workflow checks |
+
+## 60-Second Interactive Demo
+
+**Zero PostgreSQL, Rust or running service required.** Node 20+ and web dependencies are required; install once with `npm --prefix web install`. From the repository root, start with one command:
+
+```sh
+npm --prefix web run dev -- --open "/?demo=1&tab=results"
+```
+
+The dashboard runs at `http://localhost:5173/?demo=1&tab=results`. In restricted PowerShell, use `npm.cmd`.
+
+1. In **Harness results**, compare FIFO and lottery bars against each latency group's population marker. Check the **simulated** label and unavailable fault/load panels.
+2. Open **Live drop** and inspect the eight-customer snapshot, inventory ledger, simulated audit receipt and **holding** queue filter.
+3. Scroll to **Lottery proof**: inspect commitment, revealed seed and passing in-browser SHA-256 check.
+4. Open **How lottery ranking works**; use **Play**, **Reset** and **Step** to explore the conceptual arrival-to-hash ordering illustration.
+
+`demo=1` explicitly selects the fixture. Normal URLs use the service when available and fall back to clearly labeled simulated data on connection/server errors.
+
+| Dark theme | Mobile, 375px |
+| --- | --- |
+| ![DropQueue dark harness results](docs/images/results-dark.png) | ![DropQueue mobile harness results](docs/images/results-mobile.png) |
+
+For the service-backed path, install Rust per [rust-toolchain.toml](rust-toolchain.toml), Node and PostgreSQL 16 with database-creation permission:
 
 ```powershell
 $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/dropqueue"
 scripts/demo.ps1
 ```
-```bash
+
+```sh
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dropqueue scripts/demo.sh
 ```
-The script builds the binaries, produces the three harness reports (fairness, 10 fault seeds, a load run), starts the service, seeds a live drop with simulated customers (real time, about two minutes) and opens the dashboard at http://localhost:5173.
 
-Tests: `./verify --fast`. Database tests and `tests/workflow.rs` run against `DATABASE_URL` (CI provides PostgreSQL). Acceptance tests: `cargo test --test acceptance -- --include-ignored`.
+The scripts build binaries, write fairness/10-seed fault/load reports, start the service, seed a drop with simulated customers over about two minutes, and open the dashboard. The full fault experiment is `scripts/demo.ps1 -Seeds 200` or `SEEDS=200 scripts/demo.sh`. Exact underlying commands are in [demo.ps1](scripts/demo.ps1) and [demo.sh](scripts/demo.sh).
 
-## Results
-Every number below is produced by a script in this repository. Rows marked "not yet run" need a PostgreSQL server and are produced by `scripts/demo.ps1 -Seeds 200` (or `SEEDS=200 scripts/demo.sh`); they are not estimated here.
+## Verification & Reproducibility
 
-| Result | Label | Value | Produced by |
-|---|---|---|---|
-| Share of units won by the fast latency group (10 ms) under first come first served | simulated | 91.3% (30 seeds, 2000 customers, 200 units) | `dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200` |
-| Same, with the lottery window | simulated | 33.3% (population share 33.4%) | same command |
-| Oversell, double confirmation, idempotency mismatch, lost confirmation under injected faults | measured | not yet run | `dropqueue-harness faults --seeds 1-200 ...` |
-| Hold latency p50 / p95 / p99 and goodput | measured | not yet run | `dropqueue-harness load --customers 300 --units 30 --concurrency 32 ...` |
+```sh
+./verify --fast
+python scripts/guard.py docs
+python scripts/guard.py hygiene
+npm --prefix web test
+npm --prefix web run build
+```
 
-The fairness model assumes latency groups of 10, 60 and 250 ms one way with reaction delay uniform in 0-200 ms; it is a simulation of the ranking logic, not a measurement of real customers.
+On Windows, use Git Bash: `bash ./verify --fast`. The verifier runs documentation/hygiene guards and Rust formatting, Clippy and tests. Database tests and [tests/workflow.rs](tests/workflow.rs) require `DATABASE_URL`; without it, a green command does not establish database behavior. Web checks run separately. The recorded web count is **25 passed**. The **31 ignored acceptance tests** remain pending owner activation; no acceptance pass is claimed. To run them with PostgreSQL when activated:
 
-## Limitations
+```sh
+cargo test --test acceptance -- --include-ignored
+```
+
+No dedicated README-string parity test or Prettier check is configured. Current verification history and environment limits are recorded in [PROGRESS.md](PROGRESS.md).
+
+## Scope & Limitations
 - Payments are simulated; nothing here validates a live payment provider.
 - Virtual customers and one machine running service, harness and PostgreSQL are not independent users or machines.
 - Operations on one drop are serialized by a row lock ([ADR 0005](docs/adr/0005-per-drop-row-lock.md)), so one drop's throughput is bounded by transaction latency.
 - No identity verification: one person can join under several references.
 - Zero violations in N seeded runs is not a proof; the report states the 95% upper bound on the per-run violation rate.
 - The customer-facing page, the TypeScript SDK and hosting are Milestones 2 and 3 of the spec and are not built.
-
-## Layout
-`crates/domain` pure rules, `crates/app` ports and models, `crates/db` PostgreSQL adapter and migrations, `crates/http` Axum API, `src/` service and harness binaries, `web/` dashboard, `acceptance/` owner's black-box tests, `docs/` spec, architecture, ADRs.
