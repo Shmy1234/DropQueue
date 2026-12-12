@@ -12,9 +12,21 @@ SERVICE="$ROOT/target/debug/dropqueue"
 HARNESS="$ROOT/target/debug/dropqueue-harness"
 DATA="$ROOT/web/public/data"
 
+gen_secret() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 24
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import secrets; print(secrets.token_hex(24))'
+  else
+    od -An -tx1 -N24 /dev/urandom | tr -d ' \n'
+  fi
+}
+
 export APP_ENV=development LOG_LEVEL=info RANDOM_SEED=1 DATABASE_URL BIND_ADDR=127.0.0.1:8080
-export OPERATOR_API_KEY=demo-operator-key SESSION_SECRET=demo-session-secret
-export PAYMENT_WEBHOOK_SECRET=demo-webhook-secret CLOCK_MODE=system JOIN_RATE_LIMIT_PER_MINUTE=100000
+export OPERATOR_API_KEY="${OPERATOR_API_KEY:-$(gen_secret)}"
+export SESSION_SECRET="${SESSION_SECRET:-$(gen_secret)}"
+export PAYMENT_WEBHOOK_SECRET="${PAYMENT_WEBHOOK_SECRET:-$(gen_secret)}"
+export CLOCK_MODE=system JOIN_RATE_LIMIT_PER_MINUTE=100000
 
 "$HARNESS" fairness --seeds 1-30 --customers 2000 --units 200 --report "$DATA/fairness.json"
 "$HARNESS" faults --seeds "1-$SEEDS" --service-bin "$SERVICE" --database-url "$DATABASE_URL" --report "$DATA/faults.json"

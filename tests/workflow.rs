@@ -6,7 +6,7 @@ use dropqueue_db::PgStore;
 use dropqueue_http::{AppState, OperatorKey, Tokens, router, serve};
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use tokio_postgres::NoTls;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -217,19 +217,38 @@ async fn lottery_then_hold_confirm_expire_and_audit_stay_consistent() -> TestRes
     let (_, proof) = service
         .get(&format!("/v1/drops/{drop_id}/proof"), None)
         .await?;
-    assert_eq!(
-        proof["lottery"].as_array().map(Vec::len),
-        Some(3),
-        "{proof}"
-    );
+    let seed = hex::decode(proof["seed"].as_str().ok_or("missing seed")?)?;
+    assert_eq!(proof["seed"], drop_body(60, 2)["seed"]);
+    assert_eq!(proof["seed_commitment"], hex::encode(Sha256::digest(&seed)));
+    let mut ranked: Vec<_> = ["alice", "bob", "carol"]
+        .into_iter()
+        .zip(&entries)
+        .map(|(name, entry)| {
+            let ticket = Sha256::new()
+                .chain_update(&seed)
+                .chain_update(name)
+                .finalize();
+            (hex::encode(ticket), entry)
+        })
+        .collect();
+    ranked.sort_unstable();
     let mut admitted = Vec::new();
-    for entry in &entries {
+    assert_eq!(proof["lottery"].as_array().map(Vec::len), Some(3));
+    for (index, (ticket, entry)) in ranked.into_iter().enumerate() {
+        assert_eq!(
+            proof["lottery"][index],
+            json!({
+                "ticket": ticket, "position": index + 1, "entry_id": entry.0
+            })
+        );
         let (_, me) = service.get("/v1/entries/me", Some(&entry.1)).await?;
-        if me["status"] == "admitted" {
+        if index < 2 {
+            assert_eq!(me["status"], "admitted");
             admitted.push(entry);
+        } else {
+            assert_eq!(me["status"], "waiting");
         }
     }
-    assert_eq!(admitted.len(), 2);
     let (status, hold) = service
         .post(
             "/v1/holds",
@@ -317,5 +336,46 @@ async fn concurrent_holds_never_oversell() -> TestResult {
         (Some(3), json!([])),
         "{audit}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_retries_replay_one_hold_even_after_expiry() -> TestResult {
+    let Some(service) = start("retry").await? else {
+        return Ok(());
+    };
+    let drop_id = create_drop(&service, &drop_body(0, 1)).await?;
+    service.move_to(70)?;
+    let (_, token) = service.join(&drop_id, "first").await?;
+    let (_, next) = service.join(&drop_id, "next").await?;
+    let key = service.key();
+    let reserve = async |quantity: i32| {
+        service
+            .post(
+                "/v1/holds",
+                Some(&token),
+                &key,
+                &json!({"quantity": quantity}),
+            )
+            .await
+    };
+    let (first, retry) = tokio::join!(reserve(2), reserve(2));
+    let created = first?;
+    assert_eq!(created.0, 201);
+    assert_eq!(created, retry?);
+    assert_eq!(reserve(1).await?.0, 422);
+    let path = format!("/v1/drops/{drop_id}/audit");
+    for (time, held, state) in [(129, 2, "waiting"), (130, 0, "admitted")] {
+        service.move_to(time)?;
+        let (_, audit) = service.get(&path, Some(OPERATOR)).await?;
+        assert_eq!(audit["held"], held);
+        assert_eq!(audit["available"], 3 - held);
+        assert_eq!(audit["violations"], json!([]));
+        let (_, me) = service.get("/v1/entries/me", Some(&next)).await?;
+        assert_eq!(me["status"], state);
+    }
+    assert_eq!(reserve(2).await?, created);
+    let (_, audit) = service.get(&path, Some(OPERATOR)).await?;
+    assert_eq!(audit["available"], 3);
     Ok(())
 }

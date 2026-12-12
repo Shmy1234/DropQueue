@@ -28,6 +28,27 @@ pub struct LoadResult {
     pub lost_confirmation: u64,
 }
 
+impl LoadResult {
+    pub fn validate(&self, customers: u32, units: u32) -> Result<(), String> {
+        let expected = i64::from(customers.min(units));
+        if expected == 0 || self.confirmed_units != expected {
+            return Err(format!(
+                "expected {expected} confirmations for a nonempty run, got {}",
+                self.confirmed_units
+            ));
+        }
+        if self.errors != 0
+            || self.oversell != 0
+            || self.double_confirmation != 0
+            || self.idempotency_mismatch != 0
+            || self.lost_confirmation != 0
+        {
+            return Err("load recorded errors or invariant violations, see report".to_owned());
+        }
+        Ok(())
+    }
+}
+
 pub async fn run(
     customers: u32,
     units: u32,
@@ -42,9 +63,7 @@ pub async fn run(
     wait_healthy(&client, &service.base).await?;
     set_clock(&client, &service.base, 0).await?;
     let drop_id = create_drop(&client, &service.base, units).await?;
-    let permits = Arc::new(Semaphore::new(
-        usize::try_from(concurrency.max(1)).unwrap_or(1),
-    ));
+    let permits = Arc::new(Semaphore::new(usize::try_from(concurrency).unwrap_or(1)));
     let started = Instant::now();
     let mut tasks = tokio::task::JoinSet::new();
     for index in 0..customers {
@@ -161,7 +180,8 @@ async fn customer_flow(
         match me["status"].as_str() {
             Some("admitted") => break,
             Some("waiting") => tokio::time::sleep(Duration::from_millis(50)).await,
-            _ => return Ok(()),
+            Some("sold_out") => return Ok(()),
+            _ => return Err("unexpected entry status".to_owned()),
         }
     }
     let headers = [
@@ -238,6 +258,40 @@ pub fn report_body(result: &LoadResult, customers: u32, units: u32, concurrency:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn measured_run_requires_complete_demand_and_clean_audit() {
+        let mut run = LoadResult {
+            confirmed_units: 2,
+            elapsed: Duration::from_secs(1),
+            hold_micros: vec![1, 2],
+            errors: 0,
+            oversell: 0,
+            double_confirmation: 0,
+            idempotency_mismatch: 0,
+            lost_confirmation: 0,
+        };
+        assert!(run.validate(2, 3).is_ok());
+        assert!(run.validate(3, 2).is_ok());
+        assert!(run.validate(3, 3).is_err());
+        assert!(run.validate(1, 3).is_err());
+        for fault in 0..5 {
+            let mut broken = LoadResult {
+                hold_micros: vec![1, 2],
+                ..run
+            };
+            match fault {
+                0 => broken.errors = 1,
+                1 => broken.oversell = 1,
+                2 => broken.double_confirmation = 1,
+                3 => broken.idempotency_mismatch = 1,
+                _ => broken.lost_confirmation = 1,
+            }
+            assert!(broken.validate(2, 2).is_err());
+        }
+        run.confirmed_units = 0;
+        assert!(run.validate(0, 1).is_err());
+    }
 
     #[test]
     fn report_body_computes_goodput_and_latency_percentiles() {

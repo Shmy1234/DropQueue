@@ -162,7 +162,7 @@ export function FairnessCard({ report }: { report: FairnessReport | null }) {
     return (
       <Missing
         name="fairness"
-        command="dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200 --report web/public/data/fairness.json"
+        command="cargo run --bin dropqueue-harness -- fairness --seeds 1-30 --customers 2000 --units 200 --report web/public/data/fairness.json"
       />
     );
   }

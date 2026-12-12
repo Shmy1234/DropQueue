@@ -13,14 +13,20 @@ $serviceBin = Join-Path $root "target\debug\dropqueue.exe"
 $harnessBin = Join-Path $root "target\debug\dropqueue-harness.exe"
 $data = Join-Path $root "web\public\data"
 
+function New-EphemeralSecret {
+    $bytes = New-Object byte[] 24
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return [Convert]::ToBase64String($bytes)
+}
+
 $env:APP_ENV = "development"
 $env:LOG_LEVEL = "info"
 $env:RANDOM_SEED = "1"
 $env:DATABASE_URL = $DatabaseUrl
 $env:BIND_ADDR = "127.0.0.1:8080"
-$env:OPERATOR_API_KEY = "demo-operator-key"
-$env:SESSION_SECRET = "demo-session-secret"
-$env:PAYMENT_WEBHOOK_SECRET = "demo-webhook-secret"
+if (-not $env:OPERATOR_API_KEY) { $env:OPERATOR_API_KEY = New-EphemeralSecret }
+if (-not $env:SESSION_SECRET) { $env:SESSION_SECRET = New-EphemeralSecret }
+if (-not $env:PAYMENT_WEBHOOK_SECRET) { $env:PAYMENT_WEBHOOK_SECRET = New-EphemeralSecret }
 $env:CLOCK_MODE = "system"
 $env:JOIN_RATE_LIMIT_PER_MINUTE = "100000"
 

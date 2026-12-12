@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockMode {
@@ -17,6 +18,8 @@ pub struct Config {
     pub session_secret: String,
     pub webhook_secret: String,
     pub join_rate_limit_per_minute: i64,
+    pub development: bool,
+    pub static_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +113,9 @@ impl Config {
                 problem: "must be at least 1",
             });
         }
+        let static_dir = lookup("STATIC_DIR")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
         Ok(Self {
             log_level: log_level.to_owned(),
             database_url,
@@ -120,6 +126,8 @@ impl Config {
             session_secret,
             webhook_secret,
             join_rate_limit_per_minute: i64::from(join_rate_limit_per_minute),
+            development: app_env == "development",
+            static_dir,
         })
     }
 }

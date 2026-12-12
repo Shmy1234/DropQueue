@@ -1,4 +1,9 @@
 # DropQueue: context
+## Delivery contract
+- Responsive web. Open directly in the working tool. No marketing homepage.
+- Release scenario: Prove concurrent holds, retries, expiry and fairness against isolated PostgreSQL.
+- Use this repository's own ignored .env. Keep the CPU fixture runnable without paid services.
+- Verify failure handling, clean install, packaging and online CPU execution. Record commands and gaps in PROGRESS.md.
 ## Purpose
 High-demand reservations can oversell inventory, duplicate confirmations and admit customers unfairly during failures. DropQueue provides transactional reservation infrastructure for event organizers, merchants and developers.
 ## Required release
@@ -35,7 +40,8 @@ High-demand reservations can oversell inventory, duplicate confirmations and adm
 - Measure confirmed goodput, fairness, invariant violations and recovery.
 - Label payment replay, test-mode callbacks and real integration tests separately.
 - Report repeated measurements and variation; test success is not a correctness proof.
-- Registry status is planning, with no verified release.
+- Local PostgreSQL 18.7 workflows verify concurrent capacity, same-key retries, exact expiry and independently ranked admissions. See [release evidence](release-evidence.md) for CPU reproduction and upstream review.
+- Measured load exits unsuccessfully on incomplete confirmations, client errors or invariant violations. Fairness population shares remain simulated. See [standalone instructions](RUN.md) for the operator workspace, customer waiting room and development-only signed payment simulator. The extracted release is exercised by `scripts/check_bundle.py` with an isolated DATABASE_URL. Earlier responsive checks covered the operator report view only. Hosted CI and a full accessibility audit remain open.
 ## Key risks
 - A free permitted online PostgreSQL route is not yet verified.
 - Retries, expiration and reordered callbacks can violate reservation invariants.

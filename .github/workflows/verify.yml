@@ -12,7 +12,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: "1"
+      RUST_TEST_THREADS: "1"
+      TOKIO_WORKER_THREADS: "1"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     services:
       postgres:
         image: postgres:16
@@ -41,9 +46,9 @@ jobs:
           python -m pip install -r requirements-dev.txt
           if [ -f pyproject.toml ]; then python -m pip install --no-deps -e .; fi
       - uses: actions/setup-node@v4
-        if: hashFiles('package.json') != ''
         with:
-          node-version: lts/*
+          node-version: "22"
+          cache-dependency-path: web/package-lock.json
           cache: npm
       - name: Rust components
         if: hashFiles('Cargo.toml') != ''
@@ -59,6 +64,30 @@ jobs:
           GUARD_ALLOW_PROTECTED: ${{ contains(github.event.pull_request.labels.*.name, 'protected-change') && '1' || '0' }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then ./verify --full; else ./verify --fast; fi
+      - name: Exercise PostgreSQL transactions
+        run: |
+          cargo test --workspace --locked
+          cargo test --locked --test acceptance -- --ignored --test-threads=1
+      - name: Test web and verify optimized release
+        run: |
+          npm --prefix web ci --ignore-scripts
+          npm --prefix web test -- --maxWorkers=1
+          bash scripts/package.sh release
+          archive=artifacts/release/dropqueue-release.zip
+          sha256sum "$archive" > "$RUNNER_TEMP/release.sha256"
+          bash scripts/package.sh release
+          sha256sum -c "$RUNNER_TEMP/release.sha256"
+          root=$(mktemp -d)
+          unzip -q "$archive" -d "$root"
+          python scripts/check_bundle.py "$root"
+          "$root/dropqueue-harness" load --customers 24 --units 5 --concurrency 8 --service-bin "$root/dropqueue" --database-url "$DATABASE_URL" --report artifacts/verify/load.json
+      - name: Upload optimized bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: dropqueue-linux
+          path: artifacts/release/dropqueue-release.zip
+          if-no-files-found: error
+          retention-days: 3
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ApiError, listDrops, readAudit, readBoard } from "./api";
+import { ApiError, connected, setOperator, listDrops, readAudit, readBoard } from "./api";
 import { createDemo } from "./demo";
 import { clock, money, percent } from "./format";
 import { useNow, usePolling } from "./hooks";
@@ -108,7 +108,7 @@ export function Problem({ error, retry, retrying = false }: { error: Error; retr
       <h2>{unreachable ? "The service is not reachable" : unauthorized ? "The operator key was refused" : "Something went wrong"}</h2>
       <p>
         {unreachable && "Start the service and the dashboard together with scripts/demo.ps1, or point DROPQUEUE_URL at a running service."}
-        {unauthorized && "Start the dashboard with OPERATOR_API_KEY set to the service's operator key."}
+        {unauthorized && "Enter the service operator key above. In development, set OPERATOR_API_KEY on the dashboard proxy."}
         {!unreachable && !unauthorized && `The API answered ${error.message}.`}
       </p>
       <button type="button" className="primary" aria-disabled={retrying} onClick={retrying ? undefined : retry}>
@@ -176,7 +176,24 @@ function DemoLive() {
 
 function Live() {
   const demo = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1";
-  return demo ? <DemoLive /> : <ServiceLive />;
+  const [session, change] = useState(0);
+  if (demo) return <DemoLive />;
+  return <>
+    <div className="toolbar">
+      <a href="?drop=">Customer waiting room</a>
+      {!import.meta.env.DEV && <form className="access" onSubmit={event => {
+        event.preventDefault();
+        setOperator(String(new FormData(event.currentTarget).get("key") ?? ""));
+        event.currentTarget.reset();
+        change(value => value + 1);
+      }}>
+        <label>Operator key <input name="key" type="password" required autoComplete="off" /></label>
+        <button className="primary">Connect</button>
+        <button type="button" disabled={!connected()} onClick={() => { setOperator(""); change(value => value + 1); }}>Disconnect</button>
+      </form>}
+    </div>
+    {import.meta.env.DEV || connected() ? <ServiceLive key={session} /> : <p role="status">Connect to view live inventory, queue and audit results.</p>}
+  </>;
 }
 
 function ServiceLive() {
@@ -202,7 +219,7 @@ function ServiceLive() {
   }, [board.data, drops.data]);
 
   if (drops.error && !drops.data) {
-    if (drops.error instanceof ApiError && (drops.error.status === 0 || drops.error.status >= 500)) return <DemoLive />;
+
     return <Problem error={drops.error} retrying={drops.loading} retry={() => {
       retrying.current = "list";
       drops.retry();
@@ -229,8 +246,9 @@ function ServiceLive() {
           </select>
         </div>
         <span className={board.error ? "chip chip-bad" : board.data ? "chip chip-live" : "chip chip-muted"} role="status">
-          {board.error ? "Connection lost, retrying" : board.data ? "Live, refreshing every 2 s" : "Connecting to board"}
+          {board.error ? "Connection lost, retrying" : board.data ? "Measured live, refreshing every 2 s" : "Connecting to board"}
         </span>
+        {active && <a href={"?drop=" + encodeURIComponent(active)}>Open customer link</a>}
         {drops.error && <span className="chip chip-bad" role="status">Drop list is stale. Retrying automatically.</span>}
       </div>
       {board.loading && !board.error && !board.data && <LoadingBoard message="Loading drop board..." />}

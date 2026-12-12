@@ -10,7 +10,7 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 
 ## Headline Performance & Verification Metrics
 
-**Fairness is simulated; service fault and load measurements have not been run for these README results.** Source: [fairness.json](web/public/data/fairness.json). The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
+**Fairness is simulated; service fault and load measurements have not been run for these README results.** Output path (gitignored; generate locally with the command below): `web/public/data/fairness.json`. The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
 
 | Latency group | Population share | FIFO unit win share | Lottery unit win share | Provenance |
 | --- | ---: | ---: | ---: | --- |
@@ -42,6 +42,15 @@ The fixture uses real SHA-256 commitment and customer ticket hashes, verified in
 - **Deliberate per-drop serialization.** A PostgreSQL row lock serializes operations on one drop, simplifying invariant reasoning while bounding throughput by transaction latency. See [ADR 0005](docs/adr/0005-per-drop-row-lock.md).
 - **Time is an injected dependency.** Hold and payment deadlines take effect when due on the injected clock. Domain rules stay pure and synchronous; SQL does not choose business time using `now()`.
 - **Faults are an experiment, not a badge.** The harness spawns, kills and restarts the real service, duplicates/delays signed webhooks and audits PostgreSQL directly. The machinery exists; no fault success rate or service latency is claimed without a report.
+
+## Standalone release
+
+Run `bash scripts/package.sh release` or `./scripts/package.ps1 -Profile release`
+with Rust, Node.js and Python 3.9+ installed. Extract
+`artifacts/release/dropqueue-release.zip` and follow [RUN.md](docs/RUN.md).
+The operator workspace at `/` uses an in-memory bearer key. Share only the
+customer link at `/?drop=DROP_ID`. Development mode supports simulated payments.
+The archive deliberately excludes local reports and secrets.
 
 ## System Architecture
 
@@ -133,4 +142,4 @@ No dedicated README-string parity test or Prettier check is configured. Current 
 - Operations on one drop are serialized by a row lock ([ADR 0005](docs/adr/0005-per-drop-row-lock.md)), so one drop's throughput is bounded by transaction latency.
 - No identity verification: one person can join under several references.
 - Zero violations in N seeded runs is not a proof; the report states the 95% upper bound on the per-run violation rate.
-- The customer-facing page, the TypeScript SDK and hosting are Milestones 2 and 3 of the spec and are not built.
+- The waiting room uses a tab-scoped entry token and estimates wait from admission batches. A standalone TypeScript SDK and hosting remain outside this local release.

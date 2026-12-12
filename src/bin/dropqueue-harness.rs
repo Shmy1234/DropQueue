@@ -85,6 +85,9 @@ fn load(options: &Options) -> Result<(), String> {
     let customers = options.number("customers").map_err(failed)?;
     let units = options.number("units").map_err(failed)?;
     let concurrency = options.number("concurrency").map_err(failed)?;
+    if customers == 0 || units == 0 || concurrency == 0 {
+        return Err("customers, units and concurrency must be positive".to_owned());
+    }
     let binary = required(options, "service-bin")?;
     let database_url = required(options, "database-url")?;
     let path = required(options, "report")?;
@@ -109,7 +112,8 @@ fn load(options: &Options) -> Result<(), String> {
     ) {
         target.extend(body);
     }
-    write(Path::new(path), &report).map_err(|error| error.to_string())
+    write(Path::new(path), &report).map_err(|error| error.to_string())?;
+    result.validate(customers, units)
 }
 
 fn fairness(options: &Options) -> Result<(), String> {
