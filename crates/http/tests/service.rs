@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode, header};
 use dropqueue_app::time::OffsetDateTime;
 use dropqueue_app::{
     Answer, AuditReport, Board, DropCreated, DropStatus, EntryView, HoldRequest, HoldView,
     Idempotency, JoinRequest, Joined, ManualClock, NewDrop, PaymentEvent, Proof, Random, Refusal,
     Render, ReservationStore, StoreError, Stored, SystemClock, WebhookResult,
 };
-use dropqueue_http::{AppState, Claims, OperatorKey, Tokens, router};
+use dropqueue_http::{AppState, Claims, OperatorKey, Tokens, router, router_with_static};
 use hmac::{Hmac, KeyInit, Mac};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -788,5 +788,118 @@ async fn webhook_enforces_signature_freshness_and_payload_validation() -> TestRe
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, json!({ "event_id": "evt-1", "outcome": "confirmed" }));
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn static_workspace_serves_assets_and_blocks_traversal() -> TestResult {
+    let base = std::env::temp_dir().join(format!("dq-static-test-{}", std::process::id()));
+    let root = base.join("dist");
+    let assets = root.join("assets");
+    let data = root.join("data");
+    std::fs::create_dir_all(&assets)?;
+    std::fs::create_dir_all(&data)?;
+    std::fs::write(base.join("secret.txt"), "top-secret")?;
+    std::fs::write(root.join("index.html"), "<!doctype html><title>DQ</title>")?;
+    std::fs::write(assets.join("app.js"), "console.log('ok');")?;
+    std::fs::write(data.join("load.json"), "{\"kind\":\"load\"}")?;
+
+    let state = AppState {
+        store: Arc::new(FakeStore::basic(true)),
+        clock: Arc::new(ManualClock::new()),
+        test_clock: None,
+        random: Arc::new(FixedRandom),
+        operator_key: OperatorKey::new(KEY),
+        tokens: Tokens::new(SESSION_SECRET),
+        webhook_secret: Arc::from(WEBHOOK_SECRET),
+        join_rate_limit_per_minute: 30,
+    };
+    let app = router_with_static(state, Some(root));
+
+    let res = app
+        .clone()
+        .oneshot(Request::builder().uri("/").body(Body::empty())?)
+        .await?;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+        res.headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    let bytes = res.into_body().collect().await?.to_bytes();
+    assert_eq!(bytes.as_ref(), b"<!doctype html><title>DQ</title>");
+
+    let head = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::HEAD)
+                .uri("/assets/app.js")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(
+        head.headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("application/javascript; charset=utf-8")
+    );
+    assert!(head.into_body().collect().await?.to_bytes().is_empty());
+
+    let report = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/data/load.json")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(report.status(), StatusCode::OK);
+    assert_eq!(
+        report
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("application/json")
+    );
+
+    for blocked in [
+        "/data/missing.json",
+        "/../secret.txt",
+        "/assets/../../secret.txt",
+        "/v1/unknown",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(Request::builder().uri(blocked).body(Body::empty())?)
+            .await?;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "{blocked}");
+    }
+
+    let post_root = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(post_root.status(), StatusCode::NOT_FOUND);
+
+    let health = app
+        .oneshot(Request::builder().uri("/healthz").body(Body::empty())?)
+        .await?;
+    assert_eq!(health.status(), StatusCode::OK);
+
+    let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }

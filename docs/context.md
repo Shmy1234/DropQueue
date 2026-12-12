@@ -41,7 +41,7 @@ High-demand reservations can oversell inventory, duplicate confirmations and adm
 - Label payment replay, test-mode callbacks and real integration tests separately.
 - Report repeated measurements and variation; test success is not a correctness proof.
 - Local PostgreSQL 18.7 workflows verify concurrent capacity, same-key retries, exact expiry and independently ranked admissions. See [release evidence](release-evidence.md) for CPU reproduction and upstream review.
-- Measured load exits unsuccessfully on incomplete confirmations, client errors or invariant violations. Fairness population shares remain simulated. The online CPU and packaging gates remain open.
+- Measured load exits unsuccessfully on incomplete confirmations, client errors or invariant violations. Fairness population shares remain simulated. Packaged release bundle (`scripts/package.ps1`, `scripts/package.sh`) and responsive browser flows (`1280x800`, `390x844`) verified locally; online CPU runner gate remains open.
 ## Key risks
 - A free permitted online PostgreSQL route is not yet verified.
 - Retries, expiration and reordered callbacks can violate reservation invariants.

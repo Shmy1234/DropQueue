@@ -8,13 +8,16 @@ mod payments_api;
 mod request;
 mod routes;
 mod state;
+mod static_files;
 mod token;
 mod view;
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::{Method, Uri};
 use axum::routing::{get, post};
 use dropqueue_app::ReservationStore;
 
@@ -26,6 +29,13 @@ pub use token::{Claims, Tokens};
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
 pub fn router<S: ReservationStore>(state: AppState<S>) -> Router {
+    router_with_static(state, None)
+}
+
+pub fn router_with_static<S: ReservationStore>(
+    state: AppState<S>,
+    static_dir: Option<PathBuf>,
+) -> Router {
     let mut router = Router::new()
         .route("/healthz", get(routes::health::<S>))
         .route(
@@ -45,8 +55,15 @@ pub fn router<S: ReservationStore>(state: AppState<S>) -> Router {
     if state.test_clock.is_some() {
         router = router.route("/v1/test/clock", post(routes::set_clock::<S>));
     }
+    let router = if let Some(root) = static_dir {
+        router.fallback(move |method: Method, uri: Uri| {
+            let root = root.clone();
+            async move { static_files::serve_static(root, method, uri).await }
+        })
+    } else {
+        router.fallback(routes::not_found)
+    };
     router
-        .fallback(routes::not_found)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
 }

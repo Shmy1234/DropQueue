@@ -8,7 +8,7 @@ use anyhow::Context;
 use config::{ClockMode, Config};
 use dropqueue_app::{Clock, ManualClock, SettableClock, SystemClock};
 use dropqueue_db::PgStore;
-use dropqueue_http::{AppState, OperatorKey, Tokens, router, serve};
+use dropqueue_http::{AppState, OperatorKey, Tokens, router_with_static, serve};
 use serde_json::json;
 
 const DATABASE_POOL_SIZE: u32 = 10;
@@ -37,7 +37,7 @@ async fn run() -> anyhow::Result<()> {
         .await
         .context("cannot bind BIND_ADDR")?;
     let address = listener.local_addr()?;
-    let app = router(app_state(&config, PgStore::new(pool)));
+    let app = router_with_static(app_state(&config, PgStore::new(pool)), config.static_dir);
     println!(
         "{}",
         json!({ "msg": "listening", "addr": address.to_string() })

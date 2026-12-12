@@ -10,7 +10,7 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 
 ## Headline Performance & Verification Metrics
 
-**Fairness is simulated; service fault and load measurements have not been run for these README results.** Source: [fairness.json](web/public/data/fairness.json). The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
+**Fairness is simulated; service fault and load measurements have not been run for these README results.** Output path (gitignored; generate locally with the command below): `web/public/data/fairness.json`. The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
 
 | Latency group | Population share | FIFO unit win share | Lottery unit win share | Provenance |
 | --- | ---: | ---: | ---: | --- |
