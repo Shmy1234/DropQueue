@@ -15,6 +15,8 @@ Responsive operator tool remains the entry point. The demo and population fairne
 - Smoke-tested the packaged `artifacts/release/` bundle against isolated PostgreSQL 18.7 (`load`, `faults`, `fairness` all exited 0; `/healthz`, `/`, and `/data/load.json` returned 200).
 - Verified responsive accessible browser flows on the live packaged server at `1280x800` and `390x844` (zero horizontal overflow, `<main>` and `<h1>` landmarks, interactive tab switching to `Harness results`, all 3 report cards and 6 `role="meter"` bars rendered).
 - Fixed broken `README.md` link to gitignored `web/public/data/fairness.json`, updated `FairnessCard` empty-state command for clean checkouts, and replaced fixed demo credentials in `scripts/demo.ps1` and `scripts/demo.sh` with per-run ephemeral secrets.
+- Built and packaged optimized release candidate (`scripts/package.ps1 -Profile release -OutDir artifacts/release`, `CARGO_BUILD_JOBS=1`): `dropqueue-release.zip` (3,345,235 bytes), `dropqueue.exe` (4,561,408 bytes), `dropqueue-harness.exe` (3,910,144 bytes).
+- Verified unpacked release candidate in a clean temp directory against isolated PostgreSQL 18.7 (`APP_ENV=production`): `load`, `faults`, and `fairness` all exited 0; HTTP happy paths (`GET /healthz`, `/`, `/data/load.json` -> 200) and failure paths (`GET /data/missing.json`, `/../.env.example`, `POST /v1/test/clock` -> 404; unauthenticated `GET /v1/drops` -> 401) passed; responsive UI verified at `1280x800` and `390x844` with zero horizontal overflow and all 3 report cards rendered.
 
 ## Next gate
 
