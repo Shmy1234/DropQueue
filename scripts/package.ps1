@@ -74,31 +74,12 @@ Copy-Item -LiteralPath (Join-Path $root ".env.example") -Destination $bundle
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination $bundle
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $bundle
 
-foreach ($report in @("load.json", "faults.json", "fairness.json")) {
-    $src = Join-Path $root "artifacts/$report"
-    if (Test-Path -LiteralPath $src) {
-        Copy-Item -LiteralPath $src -Destination $dataDir
-    }
-}
-
-$runGuide = @'
-# Running DropQueue from a standalone bundle
-
-1. Copy `.env.example` to `.env` and set `DATABASE_URL` to a PostgreSQL 16+ database plus unique `OPERATOR_API_KEY`, `SESSION_SECRET`, and `PAYMENT_WEBHOOK_SECRET` values.
-2. Set `STATIC_DIR` to the extracted `web/dist` directory so `dropqueue` serves the responsive operator workspace on `/` alongside `/healthz` and `/v1/*`.
-3. Start the service:
-   - Windows: `.\dropqueue.exe`
-   - Linux/macOS: `./dropqueue`
-4. Verify health at `GET http://127.0.0.1:8080/healthz` and open `http://127.0.0.1:8080/`.
-5. Optional fairness simulation without PostgreSQL:
-   - Windows: `.\dropqueue-harness.exe fairness --seeds 1-30 --customers 2000 --units 200 --report web\dist\data\fairness.json`
-   - Linux/macOS: `./dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200 --report web/dist/data/fairness.json`
-'@
-Set-Content -LiteralPath (Join-Path $bundle "RUN.md") -Value $runGuide -Encoding ascii
+Copy-Item -LiteralPath (Join-Path $root "docs/RUN.md") -Destination $bundle
 
 $zipPath = Join-Path $outPath "dropqueue-$Profile.zip"
 Assert-NotReparsePoint $zipPath
-Compress-Archive -Path (Join-Path $bundle "*") -DestinationPath $zipPath -Force
+& python (Join-Path $root "scripts/archive_bundle.py") $bundle $zipPath
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Output "Packaged DropQueue ($Profile) into $bundle"
 Write-Output "Archive: $zipPath"

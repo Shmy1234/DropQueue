@@ -36,6 +36,14 @@ pub fn router_with_static<S: ReservationStore>(
     state: AppState<S>,
     static_dir: Option<PathBuf>,
 ) -> Router {
+    router_with_options(state, static_dir, false)
+}
+
+pub fn router_with_options<S: ReservationStore>(
+    state: AppState<S>,
+    static_dir: Option<PathBuf>,
+    development: bool,
+) -> Router {
     let mut router = Router::new()
         .route("/healthz", get(routes::health::<S>))
         .route(
@@ -52,6 +60,14 @@ pub fn router_with_static<S: ReservationStore>(
         .route("/v1/holds/{hold_id}", get(holds_api::read::<S>))
         .route("/v1/holds/{hold_id}/release", post(holds_api::release::<S>))
         .route("/v1/payments/webhook", post(payments_api::receive::<S>));
+    if development {
+        router = router
+            .route(
+                "/v1/holds/{hold_id}/simulate",
+                post(payments_api::simulate::<S>),
+            )
+            .route("/v1/simulator", get(|| async { axum::Json(true) }));
+    }
     if state.test_clock.is_some() {
         router = router.route("/v1/test/clock", post(routes::set_clock::<S>));
     }

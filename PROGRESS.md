@@ -21,3 +21,12 @@ Responsive operator tool remains the entry point. The demo and population fairne
 ## Next gate
 
 Repeat on a permitted online CPU runner (e.g. GitHub Actions with PostgreSQL service) and verify clean release install there. No deployment or external changes. Local smoke runs establish neither production throughput nor population fairness.
+
+## Local release verification, December 12, 2026
+
+- Added the customer flow at /?drop=DROP_ID, tab-scoped recovery, retry keys, estimated waits, hold countdown, release and confirmation. The standalone operator workspace uses same-origin requests with an in-memory key. Service errors no longer silently switch to the demo.
+- The development simulator derives payment details from the authorized hold and signs a stable event for the webhook handler. Production exposes neither simulator route. Use an isolated development database.
+- Local Windows PostgreSQL 18.7, one Cargo build job. The locked workspace passed 128 tests with DATABASE_URL, including the competing-hold race and exact-expiry retry. The separate ignored acceptance run passed all 31 tests, including process recovery. All 28 web tests and the optimized build passed.
+- Clean extraction smoke checks cover production release, duplicate development payment delivery, operator authentication and audit. Packaged HTTP load confirmed 5 units for 24 customers at concurrency 8 and 3 units for 3 customers against 6 units at concurrency 3. Both reported zero errors and zero violations. The 30-seed simulated fast-group shares were 91.3% FIFO and 33.3% lottery.
+- A shared ZIP writer fixes timestamps, order and executable modes and omits local data reports. This supersedes previous report inclusion. The protected verify workflow now also tests the web, runs PostgreSQL acceptance, compares two release archives and checks the extracted Linux bundle. Hosted execution, live provider integration and a full WCAG audit were not performed.
+- Git Bash and PowerShell produced identical Windows ZIP bytes from the same inputs, SHA-256 0c1b63dee8ad64827d827281156457e4b55cae30f19a9c169a3c3269c01cec4f. Final clean extraction passed both transaction checks and load runs. Disposable clusters stopped. The branch guard requires the protected-change label for the CI workflow only.

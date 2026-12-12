@@ -18,6 +18,7 @@ pub struct Config {
     pub session_secret: String,
     pub webhook_secret: String,
     pub join_rate_limit_per_minute: i64,
+    pub development: bool,
     pub static_dir: Option<PathBuf>,
 }
 
@@ -125,6 +126,7 @@ impl Config {
             session_secret,
             webhook_secret,
             join_rate_limit_per_minute: i64::from(join_rate_limit_per_minute),
+            development: app_env == "development",
             static_dir,
         })
     }

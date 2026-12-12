@@ -72,42 +72,14 @@ cp "$root/.env.example" "$bundle/"
 cp "$root/README.md" "$bundle/"
 cp "$root/LICENSE" "$bundle/"
 
-for report in load.json faults.json fairness.json; do
-  if [ -f "$root/artifacts/$report" ]; then
-    cp "$root/artifacts/$report" "$bundle/web/dist/data/"
-  fi
-done
-
-cat > "$bundle/RUN.md" <<'EOF'
-# Running DropQueue from a standalone bundle
-
-1. Copy `.env.example` to `.env` and set `DATABASE_URL` to a PostgreSQL 16+ database plus unique `OPERATOR_API_KEY`, `SESSION_SECRET`, and `PAYMENT_WEBHOOK_SECRET` values.
-2. Set `STATIC_DIR` to the extracted `web/dist` directory so `dropqueue` serves the responsive operator workspace on `/` alongside `/healthz` and `/v1/*`.
-3. Start the service:
-   - Windows: `.\dropqueue.exe`
-   - Linux/macOS: `./dropqueue`
-4. Verify health at `GET http://127.0.0.1:8080/healthz` and open `http://127.0.0.1:8080/`.
-5. Optional fairness simulation without PostgreSQL:
-   - Windows: `.\dropqueue-harness.exe fairness --seeds 1-30 --customers 2000 --units 200 --report web\dist\data\fairness.json`
-   - Linux/macOS: `./dropqueue-harness fairness --seeds 1-30 --customers 2000 --units 200 --report web/dist/data/fairness.json`
-EOF
-
+cp "$root/docs/RUN.md" "$bundle/"
 zip_path="$out_path/dropqueue-$profile.zip"
 check_no_symlink "$zip_path"
-if command -v zip >/dev/null 2>&1; then
-  (cd "$bundle" && zip -qr "$zip_path" .)
-elif command -v python3 >/dev/null 2>&1; then
-  python3 -c 'import os,sys,zipfile
-src,dst=sys.argv[1],sys.argv[2]
-with zipfile.ZipFile(dst,"w",zipfile.ZIP_DEFLATED) as zf:
-  for r,_,fs in os.walk(src):
-    for f in fs:
-      p=os.path.join(r,f)
-      zf.write(p,os.path.relpath(p,src))' "$bundle" "$zip_path"
-else
-  echo "zip or python3 is required to create $zip_path" >&2
-  exit 1
+python_bin=python3
+if command -v python >/dev/null && python -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+  python_bin=python
 fi
+"$python_bin" "$root/scripts/archive_bundle.py" "$bundle" "$zip_path"
 
 echo "Packaged DropQueue ($profile) into $bundle"
 echo "Archive: $zip_path"

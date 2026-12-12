@@ -619,3 +619,12 @@ summary { min-height: 44px; padding-block: 10px; font-weight: 700; }
   .bar-fill, .seg { background: Highlight; }
   .bar-mark, .mark-sample { border-inline-start: 2px solid CanvasText; }
 }
+.waiting { max-width: 44rem; margin: 5vh auto; padding: var(--pad); overflow-wrap: anywhere; }
+.waiting section { margin-block: 2rem; padding: var(--pad); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.waiting p, .waiting h1, .waiting h2 { margin-block: 1rem; }
+.access { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
+.access label { min-width: 0; }
+.access input { max-width: 100%; min-height: 44px; font: inherit; border: 1px solid var(--border-strong); border-radius: var(--radius); padding: .5rem; }
+.waiting button, .access button { min-height: 44px; padding: .6rem 1rem; }
+.waiting button + button { margin: .5rem; }
+.waiting [role=alert] { color: var(--danger); }

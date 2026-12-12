@@ -43,6 +43,15 @@ The fixture uses real SHA-256 commitment and customer ticket hashes, verified in
 - **Time is an injected dependency.** Hold and payment deadlines take effect when due on the injected clock. Domain rules stay pure and synchronous; SQL does not choose business time using `now()`.
 - **Faults are an experiment, not a badge.** The harness spawns, kills and restarts the real service, duplicates/delays signed webhooks and audits PostgreSQL directly. The machinery exists; no fault success rate or service latency is claimed without a report.
 
+## Standalone release
+
+Run `bash scripts/package.sh release` or `./scripts/package.ps1 -Profile release`
+with Rust, Node.js and Python 3.9+ installed. Extract
+`artifacts/release/dropqueue-release.zip` and follow [RUN.md](docs/RUN.md).
+The operator workspace at `/` uses an in-memory bearer key. Share only the
+customer link at `/?drop=DROP_ID`. Development mode supports simulated payments.
+The archive deliberately excludes local reports and secrets.
+
 ## System Architecture
 
 ```mermaid
@@ -133,4 +142,4 @@ No dedicated README-string parity test or Prettier check is configured. Current 
 - Operations on one drop are serialized by a row lock ([ADR 0005](docs/adr/0005-per-drop-row-lock.md)), so one drop's throughput is bounded by transaction latency.
 - No identity verification: one person can join under several references.
 - Zero violations in N seeded runs is not a proof; the report states the 95% upper bound on the per-run violation rate.
-- The customer-facing page, the TypeScript SDK and hosting are Milestones 2 and 3 of the spec and are not built.
+- The waiting room uses a tab-scoped entry token and estimates wait from admission batches. A standalone TypeScript SDK and hosting remain outside this local release.

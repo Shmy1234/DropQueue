@@ -121,3 +121,36 @@ pub async fn receive<S: ReservationStore>(
         .map_err(unavailable)?;
     Ok(answer(&stored))
 }
+
+pub async fn simulate<S: ReservationStore>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Response, ApiError> {
+    let axum::Json(hold) = crate::holds_api::read(
+        State(state.clone()),
+        headers,
+        axum::extract::Path(id.clone()),
+    )
+    .await?;
+    let body = Bytes::from(
+        serde_json::json!({
+            "event_id": format!("demo-{id}"), "type": "payment.succeeded",
+            "hold_id": id, "amount_minor": hold["amount_minor"], "currency": hold["currency"]
+        })
+        .to_string(),
+    );
+    let timestamp = state.clock.now().unix_timestamp();
+    let mut mac = Hmac::<Sha256>::new_from_slice(&state.webhook_secret).map_err(unavailable)?;
+    mac.update(format!("{timestamp}.").as_bytes());
+    mac.update(&body);
+    let signature = hex::encode(mac.finalize().into_bytes());
+    let mut signed = HeaderMap::new();
+    signed.insert(
+        "dropqueue-signature",
+        format!("t={timestamp},v1={signature}")
+            .parse()
+            .map_err(unavailable)?,
+    );
+    receive(State(state), signed, Ok(body)).await
+}
