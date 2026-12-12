@@ -51,7 +51,7 @@ The script builds the binaries, produces the three harness reports (fairness, 10
 Tests: `./verify --fast`. Database tests and `tests/workflow.rs` run against `DATABASE_URL` (CI provides PostgreSQL). Acceptance tests: `cargo test --test acceptance -- --include-ignored`.
 
 ## Results
-Every number below is produced by a script in this repository. Rows marked "not yet run" need a PostgreSQL server and are produced by `scripts/demo.ps1`; they are not estimated here.
+Every number below is produced by a script in this repository. Rows marked "not yet run" need a PostgreSQL server and are produced by `scripts/demo.ps1 -Seeds 200` (or `SEEDS=200 scripts/demo.sh`); they are not estimated here.
 
 | Result | Label | Value | Produced by |
 |---|---|---|---|

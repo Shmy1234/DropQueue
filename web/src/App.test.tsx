@@ -149,7 +149,9 @@ describe("App shell and live board components", () => {
     expect(revealedHtml).toContain("Seed revealed");
     expect(revealedHtml).toContain(SAMPLE_DROP.seed ?? "");
     expect(revealedHtml).toContain("How lottery ranking works");
-    expect(revealedHtml).toContain("Rank by ticket");
+    expect(revealedHtml).toContain("Conceptual illustration");
+    expect(revealedHtml).toContain(">Play</button>");
+    expect(revealedHtml).toContain(">Step</button>");
     expect(revealedHtml).toContain("Arrival order: A, B, C");
   });
 
@@ -198,5 +200,12 @@ describe("App shell and live board components", () => {
       <Problem error={new ApiError(503, "unavailable")} retry={() => undefined} />,
     );
     expect(serverHtml).toContain("503 unavailable");
+
+    const retryingHtml = renderToStaticMarkup(
+      <Problem error={new ApiError(0, "unreachable")} retrying retry={() => undefined} />,
+    );
+    expect(retryingHtml).toContain('aria-disabled="true"');
+    expect(retryingHtml).toContain("Retrying...");
+    expect(retryingHtml).not.toContain("Try again");
   });
 });

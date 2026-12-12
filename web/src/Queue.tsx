@@ -62,11 +62,11 @@ export function Queue({
               <tr>
                 <th scope="col" className="num">Position</th>
                 <th scope="col">Customer</th>
-                <th scope="col">Arrival</th>
                 <th scope="col">Status</th>
-                <th scope="col">Hold</th>
-                <th scope="col" className="num">Units</th>
                 <th scope="col" className="num">Expires in</th>
+                <th scope="col" className="num">Units</th>
+                <th scope="col">Hold</th>
+                <th scope="col">Arrival</th>
               </tr>
             </thead>
             <tbody>
@@ -76,13 +76,13 @@ export function Queue({
                   <tr key={entry.customer_ref}>
                     <td className="num">{entry.position ?? "sealed"}</td>
                     <td className="mono">{entry.customer_ref}</td>
-                    <td>{entry.arrival}</td>
                     <td>
                       <span className={`status status-${entry.status}`}>{label(entry.status)}</span>
                     </td>
-                    <td>{entry.hold_state ?? "none"}</td>
-                    <td className="num">{entry.quantity ?? ""}</td>
                     <td className="num">{remaining !== null && <time dateTime={entry.expires_at ?? undefined} title={entry.expires_at ?? undefined}>{remaining} s</time>}</td>
+                    <td className="num">{entry.quantity ?? ""}</td>
+                    <td>{entry.hold_state ?? "none"}</td>
+                    <td>{entry.arrival}</td>
                   </tr>
                 );
               })}

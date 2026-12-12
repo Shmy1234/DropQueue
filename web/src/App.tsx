@@ -113,7 +113,7 @@ export function EmptyDrops({ retry }: { retry: () => void }) {
   );
 }
 
-export function Problem({ error, retry }: { error: Error; retry: () => void }) {
+export function Problem({ error, retry, retrying = false }: { error: Error; retry: () => void; retrying?: boolean }) {
   const unreachable = error instanceof ApiError && error.status === 0;
   const unauthorized = error instanceof ApiError && error.status === 401;
   return (
@@ -124,8 +124,8 @@ export function Problem({ error, retry }: { error: Error; retry: () => void }) {
         {unauthorized && "Start the dashboard with OPERATOR_API_KEY set to the service's operator key."}
         {!unreachable && !unauthorized && `The API answered ${error.message}.`}
       </p>
-      <button type="button" className="primary" onClick={retry}>
-        Try again
+      <button type="button" className="primary" aria-disabled={retrying} onClick={retrying ? undefined : retry}>
+        {retrying ? "Retrying..." : "Try again"}
       </button>
     </div>
   );
@@ -138,13 +138,28 @@ function Live() {
   const active = chosen ?? drops.data?.drops[0]?.drop_id ?? null;
   const board = usePolling(active ? () => readBoard(active) : null, `board:${active}`, 2000);
   const audit = usePolling(active ? () => readAudit(active) : null, `audit:${active}`, 2000);
+  const dropPicker = useRef<HTMLSelectElement>(null);
+  const retrying = useRef<"list" | "board" | null>(null);
 
   useEffect(() => {
     if (chosen && drops.data && !drops.data.drops.some((item) => item.drop_id === chosen)) setChosen(null);
   }, [chosen, drops.data]);
 
+  useEffect(() => {
+    if (!retrying.current || !(retrying.current === "list" ? drops.data : board.data)) return;
+    retrying.current = null;
+    if (document.activeElement === document.body) {
+      (dropPicker.current ?? document.getElementById("panel-live"))?.focus();
+    }
+  }, [board.data, drops.data]);
+
+  if (drops.error && !drops.data) {
+    return <Problem error={drops.error} retrying={drops.loading} retry={() => {
+      retrying.current = "list";
+      drops.retry();
+    }} />;
+  }
   if (drops.loading) return <LoadingBoard message="Loading drops..." />;
-  if (drops.error && !drops.data) return <Problem error={drops.error} retry={drops.retry} />;
   if (drops.data && drops.data.drops.length === 0) {
     return <EmptyDrops retry={drops.retry} />;
   }
@@ -153,7 +168,10 @@ function Live() {
       <div className="toolbar">
         <div className="drop-picker">
           <label htmlFor="drop-select">Drop</label>
-          <select id="drop-select" value={active ?? ""} onChange={(event) => setChosen(event.target.value)}>
+          <select ref={dropPicker} id="drop-select" value={active ?? ""} onChange={(event) => {
+            retrying.current = null;
+            setChosen(event.target.value);
+          }}>
             {drops.data?.drops.map((item) => (
               <option key={item.drop_id} value={item.drop_id}>
                 {item.name}
@@ -164,9 +182,13 @@ function Live() {
         <span className={board.error ? "chip chip-bad" : board.data ? "chip chip-live" : "chip chip-muted"} role="status">
           {board.error ? "Connection lost, retrying" : board.data ? "Live, refreshing every 2 s" : "Connecting to board"}
         </span>
+        {drops.error && <span className="chip chip-bad" role="status">Drop list is stale. Retrying automatically.</span>}
       </div>
-      {board.loading && !board.data && <LoadingBoard message="Loading drop board..." />}
-      {board.error && !board.data && <Problem error={board.error} retry={board.retry} />}
+      {board.loading && !board.error && !board.data && <LoadingBoard message="Loading drop board..." />}
+      {board.error && !board.data && <Problem error={board.error} retrying={board.loading} retry={() => {
+        retrying.current = "board";
+        board.retry();
+      }} />}
       {board.data && (
         <>
           <Kpis board={board.data} />
