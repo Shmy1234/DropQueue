@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { CSSProperties } from "react";
 import { readProof } from "./api";
 import { commitmentOf } from "./format";
 import { usePolling } from "./hooks";
+import { TicketOrder } from "./TicketOrder";
 import type { DropStatus } from "./types";
 
 type Check = "checking" | "match" | "mismatch" | "unavailable";
@@ -25,38 +25,6 @@ function useCommitmentCheck(seed: string | null, commitment: string): Check | nu
   if (!seed) return null;
   if (!/^[0-9a-f]{64}$/i.test(seed)) return "mismatch";
   return result?.seed === seed && result.commitment === commitment ? result.check : "checking";
-}
-
-const EXAMPLE_TICKETS = [
-  { entry: "A", prefix: "f132" },
-  { entry: "B", prefix: "81dc" },
-  { entry: "C", prefix: "73f0" },
-];
-
-const HASH_ORDER = [...EXAMPLE_TICKETS].sort((left, right) => left.prefix.localeCompare(right.prefix));
-
-function TicketOrder() {
-  const [ranked, setRanked] = useState(false);
-  const order = ranked ? HASH_ORDER : EXAMPLE_TICKETS;
-  return (
-    <details className="ticket-explainer">
-      <summary>How lottery ranking works</summary>
-      <p className="muted small">Illustration using example entries A, B and C and an all-zero seed. Lower SHA-256 tickets rank first.</p>
-      <div className="ticket-strip" aria-hidden="true">
-        {EXAMPLE_TICKETS.map((ticket) => (
-          <span key={ticket.entry} className="ticket" style={{ "--slot": order.indexOf(ticket) } as CSSProperties}>
-            <strong>Entry {ticket.entry}</strong><span className="mono">{ticket.prefix}…</span>
-          </span>
-        ))}
-      </div>
-      <div className="ticket-controls">
-        <button className="secondary" type="button" onClick={() => setRanked(!ranked)}>
-          {ranked ? "Show arrival order" : "Rank by ticket"}
-        </button>
-        <p className="small muted" role="status">{ranked ? "Ticket" : "Arrival"} order: {order.map((ticket) => ticket.entry).join(", ")}</p>
-      </div>
-    </details>
-  );
 }
 
 export function Lottery({ drop }: { drop: DropStatus }) {

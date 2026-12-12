@@ -169,8 +169,30 @@ async function live(page, width, theme) {
 
   await page.locator("summary").filter({ hasText: "Proof: 1 lottery positions" }).press("Enter");
   await page.locator("summary").filter({ hasText: "How lottery ranking works" }).press("Enter");
-  await page.getByRole("button", { name: "Rank by ticket" }).press("Enter");
-  await page.getByText("Ticket order: C, B, A").waitFor();
+  const example = page.locator(".ticket-explainer");
+  const exampleTickets = example.getByRole("list", { name: "Example tickets" });
+  const expectedTicket = (entry) => hash(Buffer.concat([Buffer.alloc(32), Buffer.from(entry)])).slice(0, 4);
+  const expectedRows = (order) => order.map((entry) => new RegExp(`Entry ${entry}.*${expectedTicket(entry)}`));
+  const readOrder = async (order) => {
+    const rows = await exampleTickets.getByRole("listitem").allTextContents();
+    assert.equal(rows.length, order.length);
+    expectedRows(order).forEach((row, index) => assert.match(rows[index], row));
+  };
+  await readOrder(["A", "B", "C"]);
+  const step = example.getByRole("button", { name: "Step", exact: true });
+  const reset = example.getByRole("button", { name: "Reset", exact: true });
+  await step.press("Enter");
+  await example.getByRole("status").getByText("Ticket order: C, B, A").waitFor();
+  await readOrder(["C", "B", "A"]);
+  await reset.press("Enter");
+  await readOrder(["A", "B", "C"]);
+  const play = example.getByRole("button", { name: "Play", exact: true });
+  await play.click();
+  await example.getByRole("button", { name: "Pause", exact: true }).press("Enter");
+  await example.getByRole("status").getByText(/Paused/).waitFor();
+  await focused(play);
+  await play.press("Enter");
+  await example.getByRole("status").getByText("Ticket order: C, B, A").waitFor();
   await page.getByRole("cell", { name: hash(Buffer.concat([seed, Buffer.from(entries[0].customer_ref)])) }).waitFor();
   await auditPage(page, "Live proof and populated queue", width, theme);
   await page.screenshot({ path: path.join(output, `live-fixture-${theme}-${width}.png`), fullPage: true });
@@ -184,7 +206,11 @@ async function live(page, width, theme) {
   boardFail = false;
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await page.locator(".ticket").first().evaluate((ticket) => getComputedStyle(ticket).transitionDuration), "0s");
+  await reset.press("Enter");
+  assert.equal(await play.isDisabled(), true);
+  await step.press("Enter");
+  await readOrder(["C", "B", "A"]);
+  assert.equal(await exampleTickets.evaluate((list) => list.getAnimations({ subtree: true }).length), 0);
   const picker = page.getByRole("combobox", { name: "Drop" });
   await picker.selectOption(drops[1].drop_id);
   await page.getByText("Seed sealed until the window closes").waitFor();
