@@ -1,7 +1,7 @@
 import { clock, percent } from "./format";
 import type { Audit, DropStatus } from "./types";
 
-export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt, boardError, source = "Service board" }: {
+export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt, boardError, source = "Service board", simulated = false }: {
   drop: DropStatus;
   audit: Audit | null;
   auditError?: Error | null;
@@ -9,6 +9,7 @@ export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt
   auditReceivedAt?: string | null;
   boardError?: Error | null;
   source?: string;
+  simulated?: boolean;
 }) {
   const total = Math.max(drop.units_total, 1);
   const parts = [
@@ -17,7 +18,7 @@ export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt
     { key: "available", label: "Available", value: drop.units_available },
   ];
   return (
-    <section className="panel" aria-labelledby="inventory-title">
+    <section className="panel inventory-panel" aria-labelledby="inventory-title">
       <div className="panel-head">
         <h2 id="inventory-title">Inventory</h2>
         <p className="small muted inventory-source">
@@ -41,7 +42,7 @@ export function Inventory({ drop, audit, auditError, receivedAt, auditReceivedAt
         ))}
       </div>
       <div className="audit-line">
-        <span className="eyebrow">Inventory audit</span>
+        <span className="eyebrow">{simulated ? "Simulated inventory audit" : "Inventory audit"}</span>
         {auditError ? (
           <span className="chip chip-bad" role="status">{audit ? "Audit refresh failed. Last available audit shown." : "Audit unavailable."} Retrying automatically.</span>
         ) : null}
