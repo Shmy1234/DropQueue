@@ -4,7 +4,7 @@ A limited drop must survive simultaneous buyers, expiring holds, duplicate payme
 DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reservation engine, with database invariants and a fault harness designed to make both inspectable.
 
 **Rust / Axum / PostgreSQL 16 / React + TypeScript + Vite / local operator showcase**
-**Sahil Regonda ([Shmy1234](https://github.com/Shmy1234))** ? [Architecture](docs/architecture.md) ? [Design decisions](docs/adr/) ? [Walkthrough](docs/video-notes.md)
+**Sahil Regonda ([Shmy1234](https://github.com/Shmy1234))** ? [Architecture](docs/architecture.md) · [Design decisions](docs/adr/) · [Walkthrough](docs/video-notes.md)
 
 ![DropQueue operator dashboard: queue ledger, event stream and inventory for a simulated drop](docs/images/results-dark.png)
 
