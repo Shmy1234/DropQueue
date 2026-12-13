@@ -73,5 +73,34 @@ mod tests {
                 }
             }
         }
+
+        #[test]
+        fn a_collection_of_units_conserves_its_total_under_any_transitions(
+            size in 1_usize..12,
+            actions in prop::collection::vec((0_usize..12, 0_u8..3), 0..120),
+        ) {
+            let mut units = vec![UnitState::Available; size];
+            let mut confirmed_once = vec![false; size];
+            for (index, action) in actions {
+                let slot = index % size;
+                let next = match action {
+                    0 => units[slot].hold(),
+                    1 => units[slot].confirm(),
+                    _ => units[slot].give_back(),
+                };
+                if let Ok(updated) = next {
+                    units[slot] = updated;
+                }
+                confirmed_once[slot] |= units[slot] == UnitState::Confirmed;
+                let count = |wanted: UnitState| units.iter().filter(|state| **state == wanted).count();
+                prop_assert_eq!(
+                    count(UnitState::Available) + count(UnitState::Held) + count(UnitState::Confirmed),
+                    size
+                );
+                for (state, was_confirmed) in units.iter().zip(&confirmed_once) {
+                    prop_assert!(!was_confirmed || *state == UnitState::Confirmed);
+                }
+            }
+        }
     }
 }
