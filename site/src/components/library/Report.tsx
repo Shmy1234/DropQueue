@@ -101,18 +101,16 @@ export function Ledger({
     ),
     [playing, play] = useState(false);
   const [selected, pick] = useState(row || 1);
+  const done = step === run.rows.length;
+  const active = playing && !done;
   useEffect(() => {
-    if (!playing) return;
+    if (!active) return;
     const timer = setInterval(
       () => set((x) => Math.min(x + 1, run.rows.length)),
       900,
     );
     return () => clearInterval(timer);
-  }, [playing, run]);
-  const done = step === run.rows.length;
-  useEffect(() => {
-    if (done) play(false);
-  }, [done]);
+  }, [active, run]);
   return (
     <>
       {replay && (
