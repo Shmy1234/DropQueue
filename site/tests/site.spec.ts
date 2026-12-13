@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 if (existsSync(".env")) process.loadEnvFile();
 const url = new URL(process.env.DATABASE_URL!);
 if (
@@ -144,6 +145,64 @@ test("sign up, edit a private library and sign back in", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Studio edition" }),
   ).toBeVisible();
+});
+test("demo sign-out revokes private session, enforces role access and auth rate limits", async ({
+  page,
+}) => {
+  const email = crypto.randomUUID() + "@example.org";
+  const password = crypto.randomUUID();
+  const db = postgres(url.href);
+  const hour = new Date().toISOString().slice(0, 13);
+  const limitKey =
+    "signin:" +
+    createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+      .update("local")
+      .digest("hex");
+  try {
+    await page.goto("/sign-up");
+    await page.getByLabel("Name", { exact: true }).fill("Role buyer");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    await button(page, "Create account").click();
+    await expect(page.getByText("Saved runs")).toBeVisible();
+    await page.goto("/app/settings");
+    await expect(page.getByText("Administration")).toHaveCount(0);
+    const [u] = await db`select id from site_user where email=${email}`;
+    await db`update site_workspace set admin=true where id=${u.id}`;
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Administration" }),
+    ).toBeVisible();
+    await expect(page.getByText("Guest requests today")).toBeVisible();
+    await db`update site_workspace set admin=false where id=${u.id}`;
+    await page.reload();
+    await expect(page.getByText("Administration")).toHaveCount(0);
+    await guest(page);
+    await page.getByRole("complementary").getByText("Sign out").click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await page.goto("/app");
+    await expect(page).toHaveURL(/\/sign-in/);
+    await db`
+      insert into site_usage (key, period, count)
+      values (${limitKey}, ${hour}, 30)
+      on conflict (key, period) do update set count = 30
+    `;
+    const limited = await page.request.post("/api/auth/sign-in/email", {
+      data: { email, password },
+    });
+    expect(limited.status()).toBe(429);
+    expect(await limited.text()).toContain("Too many attempts");
+    const reset = await page.request.get("/api/reset");
+    expect(reset.status()).toBe(403);
+    const crossOrigin = await page.request.post("/api/ask", {
+      headers: { origin: "https://evil.example" },
+      data: { run: "studio", row: 3, question: "Why rejected?" },
+    });
+    expect(crossOrigin.status()).toBe(403);
+  } finally {
+    await db`delete from site_usage where key=${limitKey} and period=${hour}`;
+    await db.end();
+  }
 });
 test("shared daily cap and cited result", async ({ page }) => {
   const db = postgres(url.href);

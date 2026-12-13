@@ -9,8 +9,9 @@ import { items, spaces } from "@/server/db/schema";
 import { catalog, canMove, type Entry } from "@/server/runs/model";
 import { workspace } from "@/server/runs/workspace";
 export async function leave() {
-  const u = await required();
-  if (u.id !== "guest") await auth.api.signOut({ headers: await headers() });
+  const h = await headers();
+  if (await auth.api.getSession({ headers: h }))
+    await auth.api.signOut({ headers: h });
   (await cookies()).delete("dq-demo");
   redirect("/sign-in");
 }
@@ -43,6 +44,7 @@ export async function edit(
         .insert(items)
         .values({ id: crypto.randomUUID(), run, name, parent, owner, updated });
     } else {
+      if (!list.some((x) => x.id === id)) throw Error("Not found");
       const change =
         action === "rename"
           ? { name }
