@@ -99,7 +99,7 @@ async fn place(
     }
     let unit_ids: Vec<String> = sqlx::query_scalar(
         "select id from units where drop_id = $1 and state = 'available'
-         order by id limit $2 for update",
+         order by id limit $2 for update skip locked",
     )
     .bind(&row.id)
     .bind(request.quantity)
