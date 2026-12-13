@@ -23,20 +23,16 @@ export async function provision(owner: string, reset = false) {
     await tx
       .insert(items)
       .values({ id: parent, owner, name: "Getting started", updated });
-    await tx
-      .insert(items)
-      .values(
-        catalog
-          .slice(0, guest ? catalog.length : 3)
-          .map((r) => ({
-            id: crypto.randomUUID(),
-            owner,
-            name: r.name,
-            run: r.id,
-            parent,
-            updated,
-          })),
-      );
+    await tx.insert(items).values(
+      catalog.slice(0, guest ? catalog.length : 3).map((r) => ({
+        id: crypto.randomUUID(),
+        owner,
+        name: r.name,
+        run: r.id,
+        parent,
+        updated,
+      })),
+    );
   });
 }
 export async function workspace(owner: string) {

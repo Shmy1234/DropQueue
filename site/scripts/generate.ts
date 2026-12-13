@@ -45,6 +45,7 @@ async function generate() {
   const addr = "127.0.0.1:3279";
   const service = spawn(bin, [], {
     env: {
+      NODE_ENV: "test",
       DATABASE_URL: db.href,
       APP_ENV: "test",
       CLOCK_MODE: "manual",
