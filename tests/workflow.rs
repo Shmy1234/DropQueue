@@ -46,8 +46,16 @@ async fn boot(
 ) -> Result<String, Box<dyn std::error::Error>> {
     let pool = dropqueue_db::connect(database_url, 8).await?;
     dropqueue_db::migrate(&pool).await?;
+    serve_store(PgStore::new(pool), clock, random).await
+}
+
+async fn serve_store(
+    store: PgStore,
+    clock: &Arc<ManualClock>,
+    random: &Arc<Counter>,
+) -> Result<String, Box<dyn std::error::Error>> {
     let state = AppState {
-        store: Arc::new(PgStore::new(pool)),
+        store: Arc::new(store),
         clock: clock.clone(),
         test_clock: Some(clock.clone() as Arc<dyn SettableClock>),
         random: random.clone(),
@@ -758,5 +766,113 @@ async fn release_across_restarts_matches_an_uninterrupted_run_and_advances_once(
     assert_eq!(restarted, steady);
     assert_eq!(restarted["entries"][1][0], "admitted", "{restarted}");
     assert_eq!(restarted["entries"][2][0], "waiting", "{restarted}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreachable_database_answers_503_unavailable_on_every_endpoint() -> TestResult {
+    let Some(mut service) = start("down").await? else {
+        return Ok(());
+    };
+    let pool = dropqueue_db::connect(&service.database_url, 1).await?;
+    pool.close().await;
+    service.base = serve_store(PgStore::new(pool), &service.clock, &service.random).await?;
+    let body = drop_body(60, 2);
+    let create = service.raw_post("/v1/drops", &service.key(), &body).await?;
+    assert_eq!(create.0, 503, "{create:?}");
+    assert!(create.1.contains("unavailable"), "{create:?}");
+    let (status, reply) = service.get("/v1/drops/drop-1", None).await?;
+    assert_eq!(
+        (status, reply["error"]["code"].clone()),
+        (503, json!("unavailable"))
+    );
+    let (status, _) = service
+        .get("/v1/drops/drop-1/audit", Some(OPERATOR))
+        .await?;
+    assert_eq!(status, 503);
+    Ok(())
+}
+
+async fn send(
+    service: &Service,
+    path: &str,
+    bearer: &str,
+    body: Vec<u8>,
+) -> Result<(u16, Value), Box<dyn std::error::Error>> {
+    let response = service
+        .http
+        .post(format!("{}{path}", service.base))
+        .bearer_auth(bearer)
+        .header("idempotency-key", service.key())
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await?;
+    Ok((
+        response.status().as_u16(),
+        response.json().await.unwrap_or(Value::Null),
+    ))
+}
+
+#[tokio::test]
+async fn malformed_and_oversized_bodies_are_refused_on_every_post_endpoint() -> TestResult {
+    let Some(service) = start("matrix").await? else {
+        return Ok(());
+    };
+    let drop_id = create_drop(&service, &drop_body(0, 10)).await?;
+    service.move_to(70)?;
+    let (_, token) = service.join(&drop_id, "a").await?;
+    let targets = [
+        ("/v1/drops".to_owned(), OPERATOR.to_owned()),
+        (format!("/v1/drops/{drop_id}/entries"), String::new()),
+        ("/v1/holds".to_owned(), token.clone()),
+        ("/v1/test/clock".to_owned(), OPERATOR.to_owned()),
+    ];
+    let huge = format!("{{\"customer_ref\":\"{}\"}}", "x".repeat(17 * 1024));
+    for (path, bearer) in &targets {
+        for malformed in ["", "{", "not json", "[]", "null", "{\"quantity\":\"many\"}"] {
+            let (status, reply) =
+                send(&service, path, bearer, malformed.as_bytes().to_vec()).await?;
+            assert!(
+                matches!(status, 400 | 422),
+                "{path} {malformed:?} -> {status} {reply}"
+            );
+            assert!(
+                reply["error"]["code"].is_string(),
+                "{path} {malformed:?} {reply}"
+            );
+        }
+        let (status, reply) = send(&service, path, bearer, huge.clone().into_bytes()).await?;
+        assert_eq!(
+            (status, reply["error"]["code"].clone()),
+            (413, json!("payload_too_large")),
+            "{path}"
+        );
+    }
+    let signature = || -> Result<String, Box<dyn std::error::Error>> {
+        let stamp = START_UNIX + 71;
+        let mut mac = Hmac::<Sha256>::new_from_slice(WEBHOOK.as_bytes())?;
+        mac.update(format!("{stamp}.{{").as_bytes());
+        Ok(format!(
+            "t={stamp},v1={}",
+            dropqueue_app::to_hex(&mac.finalize().into_bytes())
+        ))
+    };
+    let response = service
+        .http
+        .post(format!("{}/v1/payments/webhook", service.base))
+        .header("dropqueue-signature", signature()?)
+        .body("{")
+        .send()
+        .await?;
+    assert_eq!(response.status().as_u16(), 400);
+    let response = service
+        .http
+        .post(format!("{}/v1/payments/webhook", service.base))
+        .header("dropqueue-signature", "t=1,v1=00")
+        .body(huge)
+        .send()
+        .await?;
+    assert_eq!(response.status().as_u16(), 413);
     Ok(())
 }
