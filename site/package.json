@@ -1,0 +1,50 @@
+{
+  "name": "dropqueue-site",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint src scripts tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/run.test.ts",
+    "generate": "tsx scripts/generate.ts",
+    "seed": "tsx scripts/seed-runs.ts",
+    "e2e": "playwright test",
+    "audit": "node scripts/audit.mjs"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "latest",
+    "@fontsource-variable/fraunces": "latest",
+    "@fontsource-variable/inter": "latest",
+    "@fontsource-variable/jetbrains-mono": "latest",
+    "@neondatabase/serverless": "latest",
+    "better-auth": "latest",
+    "drizzle-orm": "latest",
+    "lucide-react": "latest",
+    "motion": "latest",
+    "next": "16",
+    "openai": "latest",
+    "postgres": "latest",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "latest",
+    "@playwright/test": "latest",
+    "@tailwindcss/postcss": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "chrome-launcher": "latest",
+    "eslint": "9",
+    "eslint-config-next": "latest",
+    "lighthouse": "latest",
+    "prettier": "latest",
+    "sharp": "latest",
+    "tailwindcss": "latest",
+    "tsx": "latest",
+    "typescript": "5",
+    "vitest": "latest"
+  }
+}

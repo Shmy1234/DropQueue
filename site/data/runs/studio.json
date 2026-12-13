@@ -1,0 +1,59 @@
+{
+  "id": "studio",
+  "name": "Studio edition",
+  "units": 3,
+  "rows": [
+    {
+      "position": 1,
+      "buyer": "buyer-8",
+      "quantity": 2,
+      "result": "held"
+    },
+    {
+      "position": 2,
+      "buyer": "buyer-2",
+      "quantity": 1,
+      "result": "held"
+    },
+    {
+      "position": 3,
+      "buyer": "buyer-6",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 4,
+      "buyer": "buyer-1",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 5,
+      "buyer": "buyer-4",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 6,
+      "buyer": "buyer-3",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 7,
+      "buyer": "buyer-5",
+      "quantity": 1,
+      "result": "not_admitted"
+    },
+    {
+      "position": 8,
+      "buyer": "buyer-7",
+      "quantity": 1,
+      "result": "not_admitted"
+    }
+  ],
+  "frontier": 6,
+  "seed": "83bbf6710e271de6b255e56e9fed076cc9212f404bfacbccbdba7f2ab1a216a1",
+  "commitment": "dd9f482c1ef02f7b0d199bab68f0931e1547b8e652a890c967ef327ccc007839",
+  "label": "simulated"
+}

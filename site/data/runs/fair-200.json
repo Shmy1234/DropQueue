@@ -1,0 +1,64 @@
+{
+  "id": "fair-200",
+  "name": "200 units",
+  "parameters": {
+    "customers": 2000,
+    "one_way_latency_ms": {
+      "fast": 10,
+      "medium": 60,
+      "slow": 250
+    },
+    "reaction_delay_ms": "uniform 0-200 after opening",
+    "units": 200
+  },
+  "population_share": {
+    "fast": 0.3335,
+    "medium": 0.3335,
+    "slow": 0.333
+  },
+  "win_share": {
+    "fifo": {
+      "fast": 0.913,
+      "medium": 0.087,
+      "slow": 0
+    },
+    "lottery": {
+      "fast": 0.3328333333333333,
+      "medium": 0.32899999999999996,
+      "slow": 0.3381666666666667
+    }
+  },
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "label": "simulated"
+}

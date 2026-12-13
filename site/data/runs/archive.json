@@ -1,0 +1,59 @@
+{
+  "id": "archive",
+  "name": "Archive edition",
+  "units": 5,
+  "rows": [
+    {
+      "position": 1,
+      "buyer": "buyer-5",
+      "quantity": 2,
+      "result": "held"
+    },
+    {
+      "position": 2,
+      "buyer": "buyer-6",
+      "quantity": 1,
+      "result": "held"
+    },
+    {
+      "position": 3,
+      "buyer": "buyer-1",
+      "quantity": 1,
+      "result": "held"
+    },
+    {
+      "position": 4,
+      "buyer": "buyer-8",
+      "quantity": 1,
+      "result": "held"
+    },
+    {
+      "position": 5,
+      "buyer": "buyer-4",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 6,
+      "buyer": "buyer-7",
+      "quantity": 1,
+      "result": "insufficient_units"
+    },
+    {
+      "position": 7,
+      "buyer": "buyer-3",
+      "quantity": 1,
+      "result": "not_admitted"
+    },
+    {
+      "position": 8,
+      "buyer": "buyer-2",
+      "quantity": 1,
+      "result": "not_admitted"
+    }
+  ],
+  "frontier": 6,
+  "seed": "3e88d0790aca39edc803a505e6edc80cc9cc6c42aab307effe2bf5614b30cd88",
+  "commitment": "77db6a98383ce9c0d5c4458f555dc302ccc56786a6c061327a4765d74931a21e",
+  "label": "simulated"
+}
