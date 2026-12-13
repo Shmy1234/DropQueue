@@ -89,3 +89,105 @@ pub async fn hold_state(client: &Client, hold_id: &str) -> Res<String> {
         .map_err(failed)?;
     Ok(row.get(0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SEED_SQL: &str = "
+        insert into drops (id, name, units, unit_price_minor, currency, opens_at,
+            lottery_window_seconds, hold_ttl_seconds, admission_ttl_seconds, max_units_per_customer,
+            admission_batch, seed, seed_commitment, admission_frontier, created_at)
+        values ('d1', 'drop', 3, 2500, 'USD', '2030-01-01T00:00:00Z', 120, 180, 120, 2, 5,
+            repeat('00', 32),
+            '66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925', 5,
+            '2030-01-01T00:00:00Z');
+        insert into entries (id, drop_id, customer_ref, arrival, position, admitted_at, status, created_at)
+        values ('e1', 'd1', 'alice', 'lottery', 1, '2030-01-01T00:00:00Z', 'holding', '2030-01-01T00:00:00Z'),
+               ('e2', 'd1', 'bob', 'lottery', 2, '2030-01-01T00:00:00Z', 'holding', '2030-01-01T00:00:00Z');
+        insert into holds (id, drop_id, entry_id, quantity, amount_minor, currency, state, expires_at, created_at)
+        values ('h1', 'd1', 'e1', 1, 2500, 'USD', 'held', '2030-01-01T00:03:00Z', '2030-01-01T00:00:00Z'),
+               ('h2', 'd1', 'e2', 1, 2500, 'USD', 'held', '2030-01-01T00:03:00Z', '2030-01-01T00:00:00Z');
+        insert into units (id, drop_id, state, hold_id) values
+            ('u2', 'd1', 'held', 'h2'), ('u3', 'd1', 'available', null);
+    ";
+
+    async fn seeded(name: &str) -> Res<Option<Client>> {
+        let Ok(admin_url) = std::env::var("DATABASE_URL") else {
+            return Ok(None);
+        };
+        let url = fresh_database(
+            &admin_url,
+            &format!("dq_audit_{}_{name}", std::process::id()),
+        )
+        .await?;
+        let pool = dropqueue_db::connect(&url, 1).await.map_err(failed)?;
+        dropqueue_db::migrate(&pool).await.map_err(failed)?;
+        let client = connect(&url).await?;
+        client.batch_execute(SEED_SQL).await.map_err(failed)?;
+        Ok(Some(client))
+    }
+
+    #[tokio::test]
+    async fn consistent_rows_report_no_violations() -> Res<()> {
+        let Some(client) = seeded("clean").await? else {
+            return Ok(());
+        };
+        client
+            .batch_execute(
+                "insert into units (id, drop_id, state, hold_id) values ('u1', 'd1', 'held', 'h1')",
+            )
+            .await
+            .map_err(failed)?;
+        assert_eq!(
+            violations(&client, "d1", 3).await?,
+            DatabaseViolations::default()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn oversold_units_are_counted() -> Res<()> {
+        let Some(client) = seeded("oversell").await? else {
+            return Ok(());
+        };
+        client
+            .batch_execute(
+                "insert into units (id, drop_id, state, hold_id) values ('u1', 'd1', 'held', 'h1')",
+            )
+            .await
+            .map_err(failed)?;
+        let found = violations(&client, "d1", 1).await?;
+        assert_eq!(
+            found,
+            DatabaseViolations {
+                oversell: 4,
+                double_confirmation: 0
+            }
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_confirmed_unit_under_an_unconfirmed_hold_is_a_double_confirmation() -> Res<()> {
+        let Some(client) = seeded("double").await? else {
+            return Ok(());
+        };
+        client
+            .batch_execute(
+                "insert into confirmations (hold_id, event_id, confirmed_at) values ('h1', 'evt-1', '2030-01-01T00:01:00Z');
+                 insert into units (id, drop_id, state, hold_id, confirmation_hold_id) values ('u1', 'd1', 'confirmed', 'h1', 'h1')",
+            )
+            .await
+            .map_err(failed)?;
+        let found = violations(&client, "d1", 3).await?;
+        assert_eq!(
+            found,
+            DatabaseViolations {
+                oversell: 0,
+                double_confirmation: 1
+            }
+        );
+        Ok(())
+    }
+}
