@@ -147,7 +147,7 @@ async fn migrating_twice_changes_nothing() -> TestResult {
     let applied: i64 = sqlx::query_scalar("select count(*) from schema_migrations")
         .fetch_one(&pool)
         .await?;
-    assert_eq!(applied, 1);
+    assert_eq!(applied, 2);
     Ok(())
 }
 
@@ -172,4 +172,27 @@ async fn audit_views_expose_units_and_confirmation_counts() -> TestResult {
     );
     assert_eq!(hold, ("hold-1".into(), "held".into(), 1, 1));
     Ok(())
+}
+
+#[tokio::test]
+async fn two_units_cannot_link_to_a_quantity_one_hold() -> TestResult {
+    let pool = database!();
+    seed_hold(&pool).await?;
+    insert_unit(&pool, "u1", "held", Some("hold-1")).await?;
+    assert_violates(
+        insert_unit(&pool, "u2", "held", Some("hold-1")).await,
+        "units_linked_within_hold_quantity",
+    )
+}
+
+#[tokio::test]
+async fn relinking_an_available_unit_past_the_quantity_is_rejected() -> TestResult {
+    let pool = database!();
+    seed_hold(&pool).await?;
+    insert_unit(&pool, "u1", "held", Some("hold-1")).await?;
+    insert_unit(&pool, "u2", "available", None).await?;
+    let result = sqlx::query("update units set state = 'held', hold_id = 'hold-1' where id = 'u2'")
+        .execute(&pool)
+        .await;
+    assert_violates(result, "units_linked_within_hold_quantity")
 }
