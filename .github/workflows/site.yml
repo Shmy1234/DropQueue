@@ -1,0 +1,40 @@
+name: Site
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dropqueue_dev
+          POSTGRES_PASSWORD: local
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:local@localhost:5432/dropqueue_dev
+      BETTER_AUTH_URL: http://localhost:3278
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: cargo build --locked --bins
+      - run: npm --prefix site ci
+      - run: npm --prefix site run generate
+      - run: npm --prefix site run seed
+      - run: npm --prefix site run lint && npm --prefix site run typecheck && npm --prefix site test
+      - run: npm --prefix site run build
+      - run: cd site && npx playwright install --with-deps chromium && npm run e2e
+      - name: Publish runs and migrate the site database
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          DATABASE_URL: ${{ secrets.SITE_DATABASE_URL }}
+        run: if [ -n "$DATABASE_URL" ]; then npm --prefix site run seed; fi
