@@ -4,8 +4,13 @@ use crate::DbError;
 
 const MIGRATION_LOCK_KEY: i64 = 7_243_901_552;
 
-const MIGRATIONS: [(&str, &str); 1] =
-    [("0001_schema", include_str!("../migrations/0001_schema.sql"))];
+const MIGRATIONS: [(&str, &str); 2] = [
+    ("0001_schema", include_str!("../migrations/0001_schema.sql")),
+    (
+        "0002_hold_quantity",
+        include_str!("../migrations/0002_hold_quantity.sql"),
+    ),
+];
 
 pub async fn migrate(pool: &PgPool) -> Result<(), DbError> {
     let mut transaction = pool.begin().await?;

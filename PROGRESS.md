@@ -41,3 +41,7 @@ Repeat on a permitted online CPU runner (e.g. GitHub Actions with PostgreSQL ser
 ## 2026-12-12 - Targeted design fixes
 
 Moved queue depth, admission frontier and entry count into the ledger header. Retained explicit status words and refreshed the simulated dashboard captures. All 28 web tests and eight fixture accessibility scans passed.
+
+## Milestone gap tests, 2026-12-13
+
+- Added migration 0002 (units cannot link past their hold quantity), a unit conservation property test, harness auditor tests, restart equivalence tests for lapse, expiry and release, refusal and webhook outcome tests, duplicate delivery and drop idempotency tests, an owner SQL corruption audit test, 503 with a closed pool, a service log hygiene test and a malformed and oversized body matrix. Hold claim now uses FOR UPDATE SKIP LOCKED.
