@@ -126,7 +126,9 @@ export default function Shell({
           </form>
         </div>
       </aside>
-      <main className="workspace">{children}</main>
+      <main key={path} className="workspace">
+        {children}
+      </main>
       <CountUp />
       <dialog ref={palette} aria-label="Find a page">
         <div className="row">
