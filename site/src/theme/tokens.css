@@ -393,6 +393,12 @@ aside {
   flex-direction: column;
   padding: 24px 16px;
   justify-content: space-between;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(100dvh - 66px);
+  overflow-y: auto;
+  gap: 12px;
 }
 aside > div {
   padding: 18px 10px;
@@ -636,6 +642,8 @@ summary {
   }
   aside {
     display: none;
+    position: static;
+    height: auto;
     border: 0;
     padding: 12px;
     background: var(--surface);
@@ -674,6 +682,36 @@ summary {
     grid-template-columns: 90px 1fr 58px;
     gap: 6px;
   }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.workspace > *,
+.cases > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.workspace > :nth-child(2),
+.cases > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+.workspace > :nth-child(3),
+.cases > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+.workspace > :nth-child(n + 4),
+.cases > :nth-child(n + 4) {
+  animation-delay: 0.24s;
+}
+nav a {
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+aside nav a:hover {
+  transform: translateX(3px);
 }
 @media (prefers-reduced-motion: reduce) {
   *,
