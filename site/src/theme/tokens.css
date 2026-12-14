@@ -737,3 +737,16 @@ body::before {
   opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+.cases > div {
+  border-radius: 14px;
+  padding: 14px;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s,
+    background 0.25s;
+}
+.cases > div:hover {
+  transform: translateY(-4px);
+  background: var(--surface);
+  box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--accent) 60%, transparent);
+}
