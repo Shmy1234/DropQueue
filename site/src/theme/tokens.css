@@ -769,3 +769,11 @@ body::before {
   transform-origin: left;
   animation: grow 0.8s 0.2s both;
 }
+@supports (animation-timeline: view()) {
+  .cases > * {
+    animation: rise linear both;
+    animation-delay: 0s;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+}
