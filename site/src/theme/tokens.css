@@ -393,6 +393,12 @@ aside {
   flex-direction: column;
   padding: 24px 16px;
   justify-content: space-between;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(100dvh - 66px);
+  overflow-y: auto;
+  gap: 12px;
 }
 aside > div {
   padding: 18px 10px;
@@ -636,6 +642,8 @@ summary {
   }
   aside {
     display: none;
+    position: static;
+    height: auto;
     border: 0;
     padding: 12px;
     background: var(--surface);
@@ -675,6 +683,36 @@ summary {
     gap: 6px;
   }
 }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.workspace > *,
+.cases > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.workspace > :nth-child(2),
+.cases > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+.workspace > :nth-child(3),
+.cases > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+.workspace > :nth-child(n + 4),
+.cases > :nth-child(n + 4) {
+  animation-delay: 0.24s;
+}
+nav a {
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+aside nav a:hover {
+  transform: translateX(3px);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -688,5 +726,54 @@ summary {
   .primary:active,
   .primary:hover svg {
     transform: none !important;
+  }
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.cases > div {
+  border-radius: 14px;
+  padding: 14px;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s,
+    background 0.25s;
+}
+.cases > div:hover {
+  transform: translateY(-4px);
+  background: var(--surface);
+  box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.primary {
+  transition:
+    box-shadow 0.25s,
+    transform 0.2s;
+}
+.primary:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.workspace h1::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+  transform-origin: left;
+  animation: grow 0.8s 0.2s both;
+}
+@supports (animation-timeline: view()) {
+  .cases > * {
+    animation: rise linear both;
+    animation-delay: 0s;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
   }
 }

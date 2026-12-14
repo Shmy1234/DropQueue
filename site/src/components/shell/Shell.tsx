@@ -18,6 +18,7 @@ import {
 import { features } from "@/server/runs/model";
 import { Brand } from "../brand";
 import Ask from "../ai/Ask";
+import CountUp from "../motion/CountUp";
 import { Theme } from "../ui/controls";
 import { leave } from "@/app/app/(shell)/actions";
 const links = [
@@ -125,7 +126,10 @@ export default function Shell({
           </form>
         </div>
       </aside>
-      <main className="workspace">{children}</main>
+      <main key={path} className="workspace">
+        {children}
+      </main>
+      <CountUp />
       <dialog ref={palette} aria-label="Find a page">
         <div className="row">
           <input
