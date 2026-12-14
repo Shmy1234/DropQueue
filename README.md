@@ -43,6 +43,18 @@ The fixture uses real SHA-256 commitment and customer ticket hashes, verified in
 - **Time is an injected dependency.** Hold and payment deadlines take effect when due on the injected clock. Domain rules stay pure and synchronous; SQL does not choose business time using `now()`.
 - **Faults are an experiment, not a badge.** The harness spawns, kills and restarts the real service, duplicates/delays signed webhooks and audits PostgreSQL directly. The machinery exists; no fault success rate or service latency is claimed without a report.
 
+## Website
+
+The `site/` folder holds the public Next.js site: an animated queue scene on the homepage, simulated scenarios from seeded harness runs, and a signed-in workspace with a dashboard, library, tool pages and an AI copilot.
+
+| Home | Dashboard | Dashboard (dark) |
+| --- | --- | --- |
+| ![DropQueue site homepage with animated queue scene](docs/images/site-home.png) | ![DropQueue site dashboard](docs/images/site-dashboard.png) | ![DropQueue site dashboard in dark mode](docs/images/site-dashboard-dark.png) |
+
+**Look and motion.** Warm paper palette with a fine grain texture, Fraunces display type and an accent rule drawn under each heading. Workspace sections rise in with a short stagger on every page change, headline dashboard counts tick up to their real values, homepage scenarios reveal as they scroll into view, and cards and primary buttons lift or glow on hover. The sidebar stays pinned to the viewport. All motion is off under `prefers-reduced-motion`.
+
+Setup (PostgreSQL, `site/.env`, seed and dev server) is in [site/README.md](site/README.md). Sign-in only works on the origin set in `BETTER_AUTH_URL`.
+
 ## Standalone release
 
 Run `bash scripts/package.sh release` or `./scripts/package.ps1 -Profile release`
