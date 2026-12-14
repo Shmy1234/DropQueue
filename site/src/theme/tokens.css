@@ -750,3 +750,11 @@ body::before {
   background: var(--surface);
   box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--accent) 60%, transparent);
 }
+.primary {
+  transition:
+    box-shadow 0.25s,
+    transform 0.2s;
+}
+.primary:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
