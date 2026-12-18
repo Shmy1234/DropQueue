@@ -21,3 +21,4 @@ dist/
 /context/
 
 web/public/data/*.json
+/site/AGENTS.md
