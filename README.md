@@ -8,6 +8,12 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 
 ![DropQueue operator dashboard: queue ledger, event stream and inventory for a simulated drop](docs/images/results-dark.png)
 
+## In short
+
+*High-demand ticket reservation.* I built DropQueue to handle high-demand ticket sales without overselling inventory. I implemented inventory holds and a verifiable lottery to reduce the advantage of faster internet connections. In simulations with two thousand buyers competing for two hundred items, the fastest third of buyers received ninety-one percent of the inventory under first-come, first-served, compared to thirty-three percent with my lottery.
+
+**Walkthrough video:** [watch the 2-minute captioned demo](docs/media/walkthrough.mp4). It has no voiceover; captions are burned in, and an [SRT copy](docs/media/walkthrough.srt) is alongside.
+
 ## Headline Performance & Verification Metrics
 
 **Fairness is simulated; service fault and load measurements have not been run for these README results.** Output path (gitignored; generate locally with the command below): `web/public/data/fairness.json`. The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
