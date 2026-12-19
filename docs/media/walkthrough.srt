@@ -1,79 +1,105 @@
 1
-00:00:00,000 --> 00:00:08,000
-I built DropQueue to handle high-demand
-ticket sales without overselling inventory.
+00:00:00,000 --> 00:00:03,200
+Tickets went on sale a second ago.
 
 2
-00:00:08,000 --> 00:00:16,000
-A faster connection can decide who gets
-a ticket before anyone reaches checkout.
+00:00:03,200 --> 00:00:06,640
+I gave one group a faster connection.
 
 3
-00:00:16,000 --> 00:00:24,000
-This smaller replay has eight buyers and three
-units. Each step admits another request.
+00:00:06,640 --> 00:00:11,360
+That was enough for them to take almost all the stock.
 
 4
-00:00:24,000 --> 00:00:32,000
-The first buyer holds two units.
-The next buyer takes the last one.
+00:00:11,360 --> 00:00:17,120
+A queue can keep perfect order
+and still favor the fastest network.
 
 5
-00:00:32,000 --> 00:00:40,000
-The next request fails because all three
-units are held. A hold still needs payment.
+00:00:17,120 --> 00:00:22,400
+I built DropQueue to test both
+inventory safety and fairness.
 
 6
-00:00:40,000 --> 00:00:48,000
-Under first-come, first-served, watch how
-fast buyers claim most of the 200 units.
+00:00:22,400 --> 00:00:27,000
+First, a tiny replay. Eight buyers want three units.
 
 7
-00:00:48,000 --> 00:00:56,000
-In a first-come queue, buyers with faster
-connections can reach the gate earlier.
+00:00:27,000 --> 00:00:31,280
+Buyer 8 gets a hold on two. Payment comes later.
 
 8
-00:00:56,000 --> 00:01:04,000
-First-come rewards speed. A lottery draws
-from every entry instead of arrival order.
+00:00:31,280 --> 00:00:34,240
+Buyer 2 holds the last one.
 
 9
-00:01:04,000 --> 00:01:12,000
-I commit to the lottery seed in advance by
-publishing its SHA-256 hash before the draw.
+00:00:34,240 --> 00:00:37,840
+The third request fails. No units left.
 
 10
-00:01:12,000 --> 00:01:20,000
-This database check verifies the revealed
-seed hashes to the commitment I published.
+00:00:37,840 --> 00:00:43,520
+The queue keeps moving without
+promising the same inventory twice.
 
 11
-00:01:20,000 --> 00:01:28,000
-Now the fairness harness. Follow the fast
-buyer row across both allocation policies.
+00:00:43,520 --> 00:00:48,240
+The holds ledger records the reason for each decision.
 
 12
-00:01:28,000 --> 00:01:36,000
-The fast group is 33.4% of the crowd. Compare
-that with the inventory share they win.
+00:00:48,240 --> 00:00:53,280
+Now put those buyers on connections with different delays.
 
 13
-00:01:36,000 --> 00:01:44,000
-Simulated workload: 2,000 buyers competing
-for 200 items, averaged across 30 seeds.
+00:00:53,280 --> 00:01:00,600
+Even if everyone clicks together,
+the server hears from the fastest group first.
 
 14
-00:01:44,000 --> 00:01:52,000
-Under first-come, first-served, the fastest
-third received 91.3% of the inventory.
+00:01:00,600 --> 00:01:05,720
+I tried a lottery for buyers who entered before the cutoff.
 
 15
-00:01:52,000 --> 00:02:00,000
-With my verifiable lottery, that same fast
-group received 33.3%, close to their share.
+00:01:05,720 --> 00:01:10,080
+How would a buyer know I hadn't changed the draw?
 
 16
-00:02:00,000 --> 00:02:08,000
-The draw is verifiable. Preventing one buyer from
-entering with many accounts is a separate problem.
+00:01:10,080 --> 00:01:17,120
+I publish a fingerprint of the random
+seed before revealing the seed itself.
+
+17
+00:01:17,120 --> 00:01:22,160
+This database constraint hashes the revealed seed.
+
+18
+00:01:22,160 --> 00:01:26,720
+A different hash would break the commitment.
+
+19
+00:01:26,720 --> 00:01:33,000
+Back to the bigger test. I simulated
+2,000 buyers, 200 units and 30 seeds.
+
+20
+00:01:33,000 --> 00:01:36,800
+The fast group made up 33.4% of the crowd.
+
+21
+00:01:36,800 --> 00:01:44,360
+First come, first served gave them 91.3%
+of the stock. The lottery gave them 33.3%.
+
+22
+00:01:44,360 --> 00:01:50,640
+That's close to their share of the crowd.
+It isn't an individual win rate.
+
+23
+00:01:50,640 --> 00:01:56,320
+The lottery can't tell if the same
+person controls fifty accounts.
+
+24
+00:01:56,320 --> 00:02:02,080
+I can verify the draw. Who gets
+to enter it is a different problem.
