@@ -12,7 +12,7 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 
 *High-demand ticket reservation.* I built DropQueue to handle high-demand ticket sales without overselling inventory. I implemented inventory holds and a verifiable lottery to reduce the advantage of faster internet connections. In simulations with two thousand buyers competing for two hundred items, the fastest third of buyers received ninety-one percent of the inventory under first-come, first-served, compared to thirty-three percent with my lottery.
 
-**Walkthrough video:** [watch the 2-minute captioned demo](docs/media/walkthrough.mp4). It has no voiceover; captions are burned in, and an [SRT copy](docs/media/walkthrough.srt) is alongside.
+**Walkthrough video:** [watch the two-minute demo](docs/media/walkthrough.mp4). It walks through the real app, the key code and the measured results, with music, sound effects and burned-in captions. An [SRT copy](docs/media/walkthrough.srt) and the [image credits](docs/media/walkthrough-credits.md) are alongside.
 
 ## Headline Performance & Verification Metrics
 
