@@ -117,7 +117,8 @@ test("sign up, edit a private library and sign back in", async ({ page }) => {
   await page.goto("/app/library");
   await page.getByLabel("Folder name").fill("Reports");
   await button(page, "New folder").click();
-  await page.getByRole("link", { name: "Reports" }).waitFor();
+  const reports = page.getByRole("link", { name: "Reports" });
+  await reports.waitFor();
   await button(page, "List").click();
   await button(page, "Star Reports").click();
   await expect(button(page, "Star Reports")).toHaveAttribute(
@@ -125,15 +126,34 @@ test("sign up, edit a private library and sign back in", async ({ page }) => {
     "true",
   );
   await button(page, "Star Reports").waitFor();
-  await page
-    .getByRole("link", { name: "Reports" })
-    .locator("..")
-    .getByText("Select")
-    .click();
+  await expect(button(page, "Star Reports")).toBeEnabled();
+  const folder = await reports.getAttribute("href");
+  await reports.locator("..").getByText("Select").click();
   await page.getByLabel("Name", { exact: true }).fill("My reports");
-  await button(page, "Rename").click();
+  const rename = button(page, "Rename");
+  await rename.click();
+  const renamed = page.getByRole("link", { name: "My reports" });
+  await expect(renamed).toBeVisible();
+  await expect(rename).toBeEnabled();
+  const db = postgres(url.href);
+  try {
+    const rows = await db`
+      select i.id, i.star from site_item i
+      join site_user u on u.id = i.owner
+      where u.email = ${email} and i.name = 'My reports'
+    `;
+    expect(rows).toHaveLength(1);
+    expect(folder).toBe(`/app/library/${rows[0].id}`);
+    expect(rows[0].star).toBe(true);
+  } finally {
+    await db.end();
+  }
   await page.reload();
-  await expect(page.getByRole("link", { name: "My reports" })).toBeVisible();
+  await expect(renamed).toBeVisible();
+  await expect(button(page, "Star My reports")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.getByRole("complementary").getByText("Sign out").click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
