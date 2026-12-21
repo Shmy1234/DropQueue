@@ -2,10 +2,10 @@
 
 ## 21 December 2026
 
-Issue #45 measured the debug service on a disposable loopback PostgreSQL 18.7 cluster. All 200 seeds were valid. All 395 process kills recovered, 6,806 duplicate deliveries produced no observed violations and 2,895 confirmed reservations reconciled to 4,107 units. The load sweep covered concurrency 1, 8 and 32. See [commands, limits and raw results](results/45/README.md).
+Issue #47 extends #45 on PR #46. The harness checks each webhook outcome and audits both missing and unexpected confirmations. Reports with missing, unknown, repeated or malformed counters are invalid. The loading status stays opaque in both themes, with Playwright and axe checks at 0, 400 and 800 ms.
 
-The harness now schedules reachable kills, checks termination and rejects malformed board responses and unexpected hold statuses. Its audit matches inventory to each hold. The campaign checks PostgreSQL independently and distinguishes incomplete runs from violations. No dependencies, service behavior, acceptance settings or verification rules changed.
+The [debug rerun](results/47/README.md) on isolated PostgreSQL 18.7 produced 200 valid seeds, zero invalid seeds and zero observed violations. All 595 kills recovered, including 200 between a webhook and its first retry. The three load reports include 384 raw hold timings. The [original evidence](results/45/README.md) remains available.
 
 ## Next
 
-Review the campaign and its local timing limits before merging. Existing site and release history remains in Git.
+Review PR #46 and its CI results. The measurements cover a synthetic workload on one Windows host.
