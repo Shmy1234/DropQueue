@@ -2,12 +2,12 @@
 
 ## 21 December 2026
 
-Issue #47 extends #45 on PR #46. The harness checks each webhook outcome and audits both missing and unexpected confirmations. Reports with missing, unknown, repeated or malformed counters are invalid. The loading status stays opaque in both themes, with Playwright and axe checks at 0, 400 and 800 ms.
+Issue #49 adds a [local Release workflow](results/49/README.md). The [protocol](results/49/protocol.md) landed at f30cbb6 before measurement. A clean clone of f84a2cc built in 7m 14s with two Cargo jobs. The smoke test confirmed one unit, killed the service and replayed the same signed event after restart. The buyer still saw one purchase. Injected failure testing verified cluster cleanup.
 
-The [debug rerun](results/47/README.md) on isolated PostgreSQL 18.7 produced 200 valid seeds, zero invalid seeds and zero observed violations. All 595 kills recovered, including 200 between a webhook and its first retry. The three load reports include 384 raw hold timings. The [original evidence](results/45/README.md) remains available.
+One warmup and nine balanced runs completed on private PostgreSQL 18.7. All 1,152 scored holds confirmed with zero invalid runs, errors or observed violations. At concurrency 32 median p95 was 120.779 ms and median goodput was 70.109 units/s. The [raw observations](results/49/load.jsonl) include process time, measured intervals and SQL counts. CPU and disk contention were uncontrolled. No debug speed comparison was made.
 
-Issue #48 hardens the offline checks on PR #46. The reader requires the published CSV header, 200 rows of the declared width and four integer zero load violation counters. Temporary file tests cover hidden oversell and inventory mismatch values, malformed rows, invalid counters and duplicate JSON keys. The existing 200 seeds and 384 timings passed unchanged.
+The database-backed workspace suite passed 148 tests and the acceptance suite passed 31. Run `python scripts/check_release.py` and `python scripts/test_release.py` offline. The [200-seed debug campaign](results/47/README.md) and [original results](results/45/README.md) remain unchanged.
 
 ## Next
 
-Review PR #46 and its CI results. The measurements cover a synthetic workload on one Windows host.
+Review the measured evidence and CI for #49. The local exercise covers service restarts with persistent PostgreSQL and synthetic payments. Database failure and live providers are outside its scope.

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import unittest
 from tempfile import TemporaryDirectory
@@ -64,6 +65,27 @@ class EvidenceTests(unittest.TestCase):
             path.write_text("\n".join(map(json.dumps, [header, *self.rows])))
             with self.assertRaisesRegex(ValueError, "smoke inventory"):
                 audit(path)
+
+    def test_published_metrics_match_raw_observations(self):
+        folder = Path("results/49")
+        header, warmup, *rows = map(decode, (folder / "load.jsonl").read_text().splitlines())
+        self.assertEqual(header["commit"], "f84a2ccbca34d9c885434def6338a6145f7e94ba")
+        self.assertEqual(header["lock"], hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest())
+        check_runs([warmup, *rows], header["commit"])
+        summary = (folder / "README.md").read_text(encoding="utf-8").splitlines()
+        for level in (1, 8, 32):
+            runs = []
+            for row in rows:
+                report = row["report"]
+                if report["concurrency"] == level:
+                    samples = sorted(report["hold_latency_us"])
+                    values = [samples[i] / 1000 for i in (63, 121, 126)]
+                    runs.append([*values, report["confirmed_units"] / report["elapsed_seconds"]])
+            cells = [str(level)]
+            for column in zip(*runs):
+                low, middle, high = sorted(column)
+                cells.append(f"{middle:.3f} ({low:.3f}-{high:.3f})")
+            self.assertIn("| " + " | ".join(cells) + " |", summary)
 
     def test_duplicate_keys(self):
         with self.assertRaises(ValueError):
