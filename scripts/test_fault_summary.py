@@ -1,6 +1,5 @@
-import unittest
-
 import json
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -23,8 +22,8 @@ class CampaignTests(unittest.TestCase):
                 patch.object(fault_summary, "password", return_value="test"):
             (Path(directory) / "1.status").write_text("100 0")
 
-            def status():
-                (Path(directory) / "1.json").write_text(json.dumps(report))
+            def status(raw=None):
+                (Path(directory) / "1.json").write_text(raw or json.dumps(report))
                 return fault_summary.audit(dict(seed=1, plan=plan))["status"]
 
             self.assertEqual(status(), "invalid")
@@ -36,6 +35,11 @@ class CampaignTests(unittest.TestCase):
                     self.assertEqual(status(), "invalid")
             report["violations"] = valid
             self.assertEqual(status(), "clean")
+            duplicate = json.dumps(report).replace('"oversell": 0', '"oversell": 1, "oversell": 0')
+            self.assertEqual(status(duplicate), "invalid")
+            for field, bad in (("runs", True), ("seeds", [True]), ("runs", 1.0), ("seeds", [1.0])):
+                with self.subTest(field=field, bad=bad):
+                    self.assertEqual(status(json.dumps(dict(report, **{field: bad}))), "invalid")
             for key in keys:
                 report["violations"] = dict(valid, **{key: 1})
                 self.assertEqual(status(), "violation")

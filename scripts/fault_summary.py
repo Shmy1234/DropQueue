@@ -29,6 +29,13 @@ def password():
     return Path("target/dq47.key").read_text().strip()
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate report field")
+    return fields
+
+
 def counters(value, keys):
     return (isinstance(value, dict) and value.keys() == keys
             and all(type(n) is int and n >= 0 for n in value.values()))
@@ -57,10 +64,11 @@ def audit(item):
         pid, status = map(int, (ROOT / f"{seed}.status").read_text().split())
         if status:
             return row
-        report = json.loads((ROOT / f"{seed}.json").read_text())
-        if report["seeds"] != [seed] or report["runs"] != 1:
+        report = json.loads((ROOT / f"{seed}.json").read_text(), object_pairs_hook=unique_fields)
+        if (not isinstance(report, dict) or report["seeds"] != [seed] or type(report["seeds"][0]) is not int
+                or type(report["runs"]) is not int or report["runs"] != 1):
             return row
-        if (not counters(report["violations"], VIOLATIONS)
+        if (not counters(report.get("violations"), VIOLATIONS)
                 or not counters(report["injected"], INJECTED)
                 or report["injected"]["replay_restarts"] != 1
                 or not counters(report["recovery_ms"], {"p50", "p95"})):
