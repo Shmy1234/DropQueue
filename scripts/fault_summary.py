@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 import subprocess
 
-ROOT = Path("target/runs45")
-OUTPUT = Path("results/45")
+ROOT = Path("target/runs47")
+OUTPUT = Path("results/47")
 QUERY = """
 select (select count(*) from webhook_events),
        (select count(*) from holds where state = 'confirmed'),
@@ -18,6 +18,20 @@ select (select count(*) from webhook_events),
 from units
 """
 FIELDS = "events reservations confirmations claimed confirmed_units inventory held".split()
+
+
+VIOLATIONS = set("inventory_mismatch oversell double_confirmation idempotency_mismatch "
+                 "lost_confirmation unexpected_confirmation webhook_mismatch".split())
+INJECTED = set("kills replay_restarts duplicate_deliveries delayed_webhooks late_webhooks".split())
+
+
+def password():
+    return Path("target/dq47.key").read_text().strip()
+
+
+def counters(value, keys):
+    return (isinstance(value, dict) and value.keys() == keys
+            and all(type(n) is int and n >= 0 for n in value.values()))
 
 
 def classify(row, planned_kills):
@@ -38,7 +52,7 @@ def audit(item):
     seed = item["seed"]
     plan = item["plan"]
     row = dict(seed=seed, status="invalid", planned_units=plan["drop"]["units"],
-               planned_kills=len(plan["kills"]))
+               planned_kills=len(plan["kills"]) + plan["restart_before_first_duplicate"])
     try:
         pid, status = map(int, (ROOT / f"{seed}.status").read_text().split())
         if status:
@@ -46,18 +60,23 @@ def audit(item):
         report = json.loads((ROOT / f"{seed}.json").read_text())
         if report["seeds"] != [seed] or report["runs"] != 1:
             return row
+        if (not counters(report["violations"], VIOLATIONS)
+                or not counters(report["injected"], INJECTED)
+                or report["injected"]["replay_restarts"] != 1
+                or not counters(report["recovery_ms"], {"p50", "p95"})):
+            return row
         row.update(report["injected"])
         row.update(report["violations"])
         row["recovery_p50_ms"] = report["recovery_ms"]["p50"]
         row["recovery_p95_ms"] = report["recovery_ms"]["p95"]
         row["violations"] = sum(report["violations"].values())
         values = subprocess.check_output([
-            "psql", "-XAtw", "-h", "127.0.0.1", "-p", "58452", "-U", "dq45",
+            "psql", "-XAtw", "-h", "127.0.0.1", "-p", "58472", "-U", "dq47",
             "-d", f"dq_faults_{pid}_{seed}", "-c", QUERY,
-        ], text=True, env=dict(os.environ, PGPASSWORD=Path("target/dq45.key").read_text().strip()))
+        ], text=True, env=dict(os.environ, PGPASSWORD=password()))
         row.update(zip(FIELDS, map(int, values.split("|")), strict=True))
         row["status"] = classify(row, row["planned_kills"])
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    except (TypeError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(seed, type(error).__name__)
     return row
 

@@ -41,6 +41,7 @@ pub fn generate(seed: u64) -> Value {
         },
         "customers": customers.iter().map(|c| c.0.clone()).collect::<Vec<_>>(),
         "webhooks": webhooks,
+        "restart_before_first_duplicate": 1,
         "kills": kills(&mut rng, customer_count),
     })
 }

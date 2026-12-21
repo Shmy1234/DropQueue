@@ -3,9 +3,9 @@ from pathlib import Path
 import os
 import subprocess
 
-root = Path("target/runs45")
-password = Path("target/dq45.key").read_text().strip()
-url = f"postgresql://dq45:{password}@127.0.0.1:58452/postgres"
+root = Path("target/runs47")
+password = Path("target/dq47.key").read_text().strip()
+url = f"postgresql://dq47:{password}@127.0.0.1:58472/postgres"
 binary = Path("target/debug/dropqueue-harness.exe").resolve()
 
 
@@ -24,10 +24,10 @@ def measure(seed):
 
 def main():
     directory = subprocess.check_output([
-        "psql", "-XAtw", "-h", "127.0.0.1", "-p", "58452", "-U", "dq45",
+        "psql", "-XAtw", "-h", "127.0.0.1", "-p", "58472", "-U", "dq47",
         "-d", "postgres", "-c", "show data_directory",
     ], text=True, env=dict(os.environ, PGPASSWORD=password))
-    if not Path(directory.strip()).samefile("target/pg45"):
+    if not Path(directory.strip()).samefile("target/pg47"):
         raise SystemExit("Unexpected PostgreSQL cluster")
     root.mkdir(exist_ok=False)
     with ThreadPoolExecutor(max_workers=8) as workers:
