@@ -16,7 +16,7 @@ DropQueue separates SHA-256 commit-reveal admission from a Rust/PostgreSQL reser
 
 ## Headline Performance & Verification Metrics
 
-**Fairness is simulated; service fault and load measurements have not been run for these README results.** Output path (gitignored; generate locally with the command below): `web/public/data/fairness.json`. The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
+**Fairness is simulated. Fault and load results below were measured locally on PostgreSQL 18.7.** Output path (gitignored; generate locally with the command below): `web/public/data/fairness.json`. The simulation uses 30 seeds (`1-30`), 2,000 customers and 200 units per seed; one-way latency groups are 10, 60 and 250 ms, with reaction delay uniform in 0-200 ms.
 
 | Latency group | Population share | FIFO unit win share | Lottery unit win share | Provenance |
 | --- | ---: | ---: | ---: | --- |
@@ -33,8 +33,8 @@ cargo run --bin dropqueue-harness -- fairness --seeds 1-30 --customers 2000 --un
 
 | Evidence boundary | Result | Reproduction / source |
 | --- | --- | --- |
-| Oversell, double confirmation, idempotency mismatch, lost confirmation under faults | **measured: not yet run** | `scripts/demo.ps1 -Seeds 200` or `SEEDS=200 scripts/demo.sh` with PostgreSQL |
-| Hold latency p50 / p95 / p99 and goodput | **measured: not yet run** | Same script: load run uses 300 customers, 30 units, concurrency 32 |
+| Reservation safety under process kills and webhook retries | **0 violations in 200 valid seeds**, 0 invalid. All 395 restarts recovered. 2,895 confirmations matched 4,107 inventory units. | [Measured campaign and per-seed evidence](results/45/README.md) |
+| Hold latency p50 / p95 / p99 and goodput | At concurrency 32, **110.957 / 234.968 / 268.565 ms** and **47.63 confirmed units/s** on one Windows host | [Local measurements at concurrency 1, 8 and 32](results/45/README.md#load) |
 | Zero-Postgres live-drop walkthrough | 8 customers, 10 inventory units, paused deadlines and simulated audit receipt | **simulated demo data**; [demo.ts](web/src/demo.ts) |
 | Web verification | 25 Vitest tests passed; production build passed | Recorded local run; `npm --prefix web test`, `npm --prefix web run build` |
 | Browser walkthrough | 0 axe violations, no horizontal overflow at 1440px | Recorded headless Chrome run; [PROGRESS.md](PROGRESS.md) |

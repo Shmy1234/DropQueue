@@ -1,0 +1,32 @@
+{
+  "concurrency": 1,
+  "confirmed_units": 128,
+  "customers": 128,
+  "elapsed_seconds": 4.3858556,
+  "errors": 0,
+  "git_commit": "806ab2b6a3d19c7ac9a1241611a642de4d3434ea",
+  "goodput_units_per_second": 29.184727376797355,
+  "kind": "load",
+  "label": "measured",
+  "latency_ms": {
+    "hold": {
+      "p50": 7.165,
+      "p95": 9.849,
+      "p99": 12.276
+    }
+  },
+  "machine": "windows x86_64, 16 logical CPUs",
+  "parameters": {
+    "concurrency": 1,
+    "customers": 128,
+    "units": 128
+  },
+  "seeds": [],
+  "units": 128,
+  "violations": {
+    "double_confirmation": 0,
+    "idempotency_mismatch": 0,
+    "lost_confirmation": 0,
+    "oversell": 0
+  }
+}

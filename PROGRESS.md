@@ -1,15 +1,11 @@
 # DropQueue progress
 
-## Current state, 13 December 2026
+## 21 December 2026
 
-- Released v0.1.1. The engine is unchanged and `./verify --fast` passes.
-- Branch `redesign/site` adds a Next.js site in `site/` with auth, a guest demo, a private library, a cited AI copilot and raindrop scenery. The feature pages are Drops, Queue replay, Fairness harness and Holds ledger. Every number comes from `site/data/runs/*.json`, which the Rust service and harness produce. See `site/README.md`.
-- The site passes lint, types, unit tests, Playwright with axe on a production build, and Lighthouse 100/100 on mobile home. Screenshots are in `site/docs/screenshots/`.
-- Buyers browse and save simulated runs only. Usage and reset history appear only for admin workspaces. No hosted route reaches the live reservation service.
-- The local site database is a private cluster at `%LOCALAPPDATA%/dropqueue-pg-dev` on port 57371.
-- 31 acceptance tests are still pending (`xfail(strict=True)`), at the owner's choice.
-- Older session notes: `git log -p -- PROGRESS.md`.
+Issue #45 measured the debug service on a disposable loopback PostgreSQL 18.7 cluster. All 200 seeds were valid. All 395 process kills recovered, 6,806 duplicate deliveries produced no observed violations and 2,895 confirmed reservations reconciled to 4,107 units. The load sweep covered concurrency 1, 8 and 32. See [commands, limits and raw results](results/45/README.md).
+
+The harness now schedules reachable kills, checks termination and rejects malformed board responses and unexpected hold statuses. Its audit matches inventory to each hold. The campaign checks PostgreSQL independently and distinguishes incomplete runs from violations. No dependencies, service behavior, acceptance settings or verification rules changed.
 
 ## Next
 
-- Owner review of the draft redesign PR, then Neon and OpenAI secrets at deploy time.
+Review the campaign and its local timing limits before merging. Existing site and release history remains in Git.
