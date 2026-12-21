@@ -45,6 +45,7 @@ def metrics(report):
 
 
 def check_row(row, index, level, commit):
+    require(set(row) == {"index", "exit", "wall_seconds", "counts", "report"}, "run fields")
     require(exact(row["index"], index) and exact(row["exit"], 0), "order or exit")
     require(exact(row["counts"], [128] * 6), "SQL reconciliation")
     report = row["report"]
@@ -86,7 +87,14 @@ def audit(path):
         require(re.fullmatch("[0-9a-f]{64}", header[name]), name)
     require(header["settings"] == "127.0.0.1|on|on|on", "cluster settings")
     require(header["profile"] == "release", "profile")
+    smoke = header["smoke"]
+    require(exact(smoke["counts"], [1] * 6), "smoke inventory")
+    require(positive(smoke["startup_seconds"]) and positive(smoke["restart_seconds"]), "startup")
+    for name in ("system", "rust", "cargo", "python", "postgres", "utc"):
+        require(isinstance(header.get(name), str) and header[name], name)
     groups = check_runs(rows, header["commit"])
+    require(len({tuple(row["report"]["hold_latency_us"]) for row in rows}) == 10,
+            "repeated sample series")
     require(len({row["report"]["machine"] for row in rows}) == 1, "machine changed")
     print("Valid warmup and 9 valid runs, 0 invalid, 0 errors, 0 violations")
     print("Concurrency | p50 ms | p95 ms | p99 ms | confirmed units/s")

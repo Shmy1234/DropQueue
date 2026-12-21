@@ -1,8 +1,9 @@
 import json
 import unittest
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from check_release import decode, check_runs
+from check_release import audit, decode, check_runs
 
 
 def fixture():
@@ -53,6 +54,16 @@ class EvidenceTests(unittest.TestCase):
             target[key] = 1
             with self.assertRaises(ValueError):
                 check_runs(rows, self.commit)
+
+    def test_artifact_requires_successful_restart(self):
+        header = dict(commit=self.commit, profile="release", settings="127.0.0.1|on|on|on",
+                      service="1"*64, harness="2"*64, lock="3"*64,
+                      smoke=dict(counts=[1]*5+[0], startup_seconds=1, restart_seconds=2))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "load.jsonl"
+            path.write_text("\n".join(map(json.dumps, [header, *self.rows])))
+            with self.assertRaisesRegex(ValueError, "smoke inventory"):
+                audit(path)
 
     def test_duplicate_keys(self):
         with self.assertRaises(ValueError):
