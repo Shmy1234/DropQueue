@@ -61,6 +61,24 @@ def reserve(port, operator):
                                   hold_id=hold["hold_id"], amount_minor=2500, currency="USD"))
 
 
+def verify_purchase(db, port, token, event, paid):
+    if request(port, "/v1/entries/me", token=token)["status"] != "purchased":
+        raise RuntimeError("purchase lost")
+    counts = db.counts("postgres")
+    if counts != [1] * 6:
+        raise RuntimeError(f"inventory mismatch {counts}")
+    receipt = db.sql("""
+        select json_build_array(w.event_id, w.hold_id, h.amount_minor, h.currency, w.response)
+        from webhook_events w join holds h on h.id=w.hold_id
+    """)
+    expected = json.loads(event)
+    order = [expected[key] for key in ("event_id", "hold_id", "amount_minor", "currency")]
+    *stored, response = json.loads(receipt)
+    if stored != order or json.loads(response) != paid:
+        raise RuntimeError("receipt mismatch")
+    return counts
+
+
 def smoke(db, binary):
     secret = secrets.token_hex(24)
     env = dict(local_environment(), APP_ENV="test", CLOCK_MODE="manual", RANDOM_SEED="1",
@@ -76,12 +94,9 @@ def smoke(db, binary):
         if paid["event_id"] != "smoke-payment" or paid["outcome"] != "confirmed":
             raise RuntimeError("payment rejected")
     with service(binary, env) as (port, restart):
+        verify_purchase(db, port, token, event, paid)
         if request(port, path, event, signature=signature) != paid:
             raise RuntimeError("changed replay")
-        if request(port, "/v1/entries/me", token=token)["status"] != "purchased":
-            raise RuntimeError("purchase lost")
-        counts = db.counts("postgres")
-        if counts != [1] * 6:
-            raise RuntimeError(f"inventory mismatch {counts}")
+        counts = verify_purchase(db, port, token, event, paid)
     print("Entry admitted, hold confirmed, replay matched after restart, one unit reconciled")
     return dict(startup_seconds=startup, restart_seconds=restart, counts=counts)

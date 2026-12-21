@@ -2,6 +2,7 @@ import json
 import math
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from statistics import median
 
@@ -17,8 +18,12 @@ def unique(items):
     return result
 
 
+def reject_constant(value):
+    raise ValueError(f"nonstandard JSON constant: {value}")
+
+
 def decode(line):
-    return json.loads(line, object_pairs_hook=unique)
+    return json.loads(line, object_pairs_hook=unique, parse_constant=reject_constant)
 
 
 def positive(number):
@@ -38,6 +43,10 @@ def metrics(report):
     require(exact(report["latency_ms"], {"hold": ms}), "latency mismatch")
     elapsed = report["elapsed_seconds"]
     require(positive(elapsed), "elapsed time")
+    budget_us = elapsed * 1_000_000
+    budget_us += 2 * math.ulp(budget_us)
+    require(ordered[-1] <= budget_us, "longest hold exceeds elapsed time")
+    require(sum(samples) <= report["concurrency"] * budget_us, "total hold time exceeds capacity")
     rate = 128 / elapsed
     claimed = report["goodput_units_per_second"]
     require(positive(claimed) and math.isclose(rate, claimed, rel_tol=1e-12), "goodput")
@@ -58,6 +67,8 @@ def check_row(row, index, level, commit):
         require(exact(report[key], value), key)
     require(set(report) == expected.keys() | {"machine", "elapsed_seconds", "hold_latency_us",
             "latency_ms", "goodput_units_per_second"}, "report fields")
+    machine = report["machine"]
+    require(isinstance(machine, str) and machine.strip(), "machine")
     values = metrics(report)
     require(positive(row["wall_seconds"]) and row["wall_seconds"] >= report["elapsed_seconds"],
             "wall time")
@@ -88,10 +99,17 @@ def audit(path):
     require(header["settings"] == "127.0.0.1|on|on|on", "cluster settings")
     require(header["profile"] == "release", "profile")
     smoke = header["smoke"]
+    require(isinstance(smoke, dict) and set(smoke) == {
+        "counts", "startup_seconds", "restart_seconds"
+    }, "smoke fields")
     require(exact(smoke["counts"], [1] * 6), "smoke inventory")
     require(positive(smoke["startup_seconds"]) and positive(smoke["restart_seconds"]), "startup")
     for name in ("system", "rust", "cargo", "python", "postgres", "utc"):
-        require(isinstance(header.get(name), str) and header[name], name)
+        require(isinstance(header.get(name), str) and header[name].strip(), name)
+    stamp = header["utc"]
+    require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                         r"(?:\.[0-9]{1,6})?(?:Z|\+00:00)", stamp), "utc")
+    datetime.fromisoformat(stamp)
     groups = check_runs(rows, header["commit"])
     require(len({tuple(row["report"]["hold_latency_us"]) for row in rows}) == 10,
             "repeated sample series")

@@ -1,6 +1,8 @@
 import hashlib
 import json
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
@@ -13,6 +15,79 @@ def fixture():
         report = json.loads(Path(f"results/47/load-{level}.json").read_text())
         rows.append(dict(index=i, exit=0, wall_seconds=100, counts=[128] * 6, report=report))
     return rows
+
+
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        path = Path("results/49/load.jsonl")
+        self.header, *self.rows = map(decode, path.read_text().splitlines())
+
+    def read_export(self):
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
+            path = Path(folder) / "load.jsonl"
+            path.write_text("\n".join(map(json.dumps, [self.header, *self.rows])))
+            audit(path)
+
+    def elapsed(self, index, seconds):
+        self.rows[index]["report"].update(elapsed_seconds=seconds,
+                                          goodput_units_per_second=128 / seconds)
+
+    def test_short_warmup(self):
+        self.elapsed(0, 0.001)
+        with self.assertRaisesRegex(ValueError, "longest hold"):
+            self.read_export()
+
+    def test_outlying_maximum_preserves_percentiles(self):
+        samples = self.rows[3]["report"]["hold_latency_us"]
+        samples[samples.index(max(samples))] = 1_000_000_000
+        with self.assertRaisesRegex(ValueError, "longest hold"):
+            self.read_export()
+
+    def test_impossible_total(self):
+        samples = self.rows[1]["report"]["hold_latency_us"]
+        self.elapsed(1, (max(samples) + 1) / 1_000_000)
+        with self.assertRaisesRegex(ValueError, "total hold"):
+            self.read_export()
+
+    def test_duration_boundaries(self):
+        for index in (1, 2, 3):
+            report = self.rows[index]["report"]
+            samples = report["hold_latency_us"]
+            limit = max(max(samples), sum(samples) / report["concurrency"])
+            self.elapsed(index, limit / 1_000_000)
+        eight = self.rows[2]["report"]["elapsed_seconds"]
+        self.header["utc"] = "2024-02-29T00:00:00Z"
+        self.read_export()
+        self.elapsed(2, eight - 0.000001)
+        with self.assertRaises(ValueError):
+            self.read_export()
+
+    def test_machine(self):
+        for value in (None, "", "  ", 5, float("inf"), float("-inf")):
+            for row in self.rows:
+                row["report"]["machine"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.read_export()
+
+    def test_timestamp(self):
+        for value in ("bad", "2026-02-29T01:02:03Z", "2026-01-01T00:00:00",
+                      "2026-01-01T00:00:00-05:00", "2026-01-01 00:00:00Z"):
+            self.header["utc"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.read_export()
+
+    def test_nonstandard_constants(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            self.header["smoke"]["startup_seconds"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "JSON constant"):
+                self.read_export()
+
+    def test_smoke_fields(self):
+        for key, value in (("failure", "lost"), ("unknown", 0)):
+            self.header["smoke"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.read_export()
+            del self.header["smoke"][key]
 
 
 class EvidenceTests(unittest.TestCase):

@@ -34,8 +34,18 @@ The [protocol](protocol.md) was committed at `f30cbb65b87eda44b655dcdf932fec0e15
 
 More simultaneous buyers coincided with higher median goodput and longer waits to secure a hold. Goodput ranges at 8 and 32 overlapped. The scored intervals lasted only 1.530 to 2.959 seconds, while whole scored processes took 5.523 to 10.367 seconds. In the separate campaign smoke test, initial startup took 0.853 seconds and restart took 1.359 seconds. These two observations do not estimate typical recovery time.
 
+### Independent reviewer observation
+
+A second campaign on a shared host also confirmed 1,152 scored units with zero observed violations. Median goodput declined from 29.150 to 22.285 to 16.814 units/s at concurrency 1, 8 and 32 respectively. These reviewer observations are separate from the stored export. Host contention was uncontrolled in both campaigns. The opposite trends preclude a general scaling claim.
+
+## Evidence checks
+
 The first JSON line records the build revision, tool versions, SHA-256 digests of the service, harness and Cargo.lock, cluster settings and smoke evidence. Startup and restart seconds cover process launch through health and manual clock setup. Each subsequent line records exit status, whole process seconds, the [harness report](../../src/harness/load.rs) and six SQL counts in the order above. Index 0 is warmup. Indices 1-9 follow the frozen order. The [offline reader](../../scripts/check_release.py) checks internal consistency and recomputes metrics. It cannot authenticate the host or prove which executable ran.
 
 A semaphore limits simultaneous customer flows, including entry, polling, hold, replay and payment. Only the initial successful hold request contributes to latency. Goodput includes the entire customer flow. Database creation, service launch, clock setup, drop creation, final SQL checks and shutdown are outside the scored interval. Each process starts cold even after the excluded warmup. Manual business time stays fixed while elapsed time uses a monotonic clock.
 
 The generator, service and database shared a Windows host with 16 logical CPUs. Other users of CPU and disk were uncontrolled. Three observations per level give a range, with p99 based on the second slowest hold per run. This synthetic FIFO workload has exactly enough inventory and no expiry, remote payments or network distance. It cannot establish production capacity, isolate a bottleneck or show a speedup over the [earlier debug sweep](../47/README.md).
+
+The current reader checks warmup and scored runs alike. Each hold must fit inside the elapsed interval and their sum must fit inside concurrency times that interval. Rust truncates individual durations to whole microseconds, so no per-sample allowance is necessary. The reader allows two units in the last place of the elapsed microseconds for conversion to floating-point seconds and multiplication by one million. The concurrency levels are powers of two, so scaling this budget introduces no additional rounding.
+
+On the current branch, run `python scripts/local_release.py` followed by `python scripts/test_recovery.py` with the PostgreSQL tools on PATH. The strengthened smoke test checks the buyer, paid hold, successful event, stored response, confirmation and unit after restart both before and after duplicate delivery. The regression tests corrupt private databases and verify where delivery stops. The historical export contains the original six counts and cannot demonstrate these additional checks retroactively.

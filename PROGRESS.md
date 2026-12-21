@@ -14,6 +14,14 @@ Holding the rename POST in a disposable Playwright run reproduced the missing li
 
 The test waits for the star and rename controls to become enabled, then checks the signed-in owner's committed folder ID and star under the new name before reload. It checks the name and star again after reload and retains the sign-in flow. Production code and Release evidence are unchanged.
 
+## Release validation and recovery (#52)
+
+The reader now rejects impossible maximum and aggregate hold durations, nonstandard JSON constants, blank or missing machine identities, malformed UTC timestamps and unexpected smoke fields. Mutated copies exercise the full reader. The published export and protocol remain unchanged.
+
+Reconciliation requires paid holds and successful payment events. After service restart the smoke test checks the buyer, order, stored receipt and inventory before replay and again afterward. Isolated database mutations exercise both checkpoints.
+
+A separate reviewer campaign confirmed 1,152 units with zero observed violations. Median rates fell from 29.150 to 22.285 to 16.814 units/s at concurrency 1, 8 and 32. Shared-host contention was uncontrolled. Neither campaign establishes a scaling trend.
+
 ## Next
 
-Review the measured evidence and CI for #49 and #51 on PR #50. The local exercise covers service restarts with persistent PostgreSQL and synthetic payments. Database failure and live providers are outside its scope.
+Fresh independent review and hosted checks for PR #50 covering #49, #51 and #52 remain with the coordinating reviewer. The local exercise covers service restarts with persistent PostgreSQL and synthetic payments. Database failure and live providers are outside its scope.

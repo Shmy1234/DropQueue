@@ -50,6 +50,7 @@ class Database:
             join confirmations c on c.hold_id=h.id
             join webhook_events w on w.event_id=c.event_id and w.hold_id=h.id
             where u.state='confirmed' and h.state='confirmed' and h.quantity=1
+              and h.payment='paid' and w.type='payment.succeeded'
               and e.status='purchased' and w.outcome='confirmed'
         """, database)
         return list(map(int, row.split("|")))
