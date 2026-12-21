@@ -136,7 +136,8 @@ impl Service {
     }
 
     pub fn restart(&mut self) -> Res<()> {
-        self.kill();
+        self.child.kill().map_err(failed)?;
+        self.child.wait().map_err(failed)?;
         let fresh = Self::spawn(&self.binary, &self.database_url, self.seed)?;
         *self = fresh;
         Ok(())

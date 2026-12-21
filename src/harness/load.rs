@@ -102,7 +102,7 @@ pub async fn run(
         confirmed_units: confirmed,
         elapsed,
         hold_micros: results.iter().filter_map(|item| item.hold_micros).collect(),
-        errors: results.iter().map(|item| item.errors).sum(),
+        errors: found.inventory_mismatch + results.iter().map(|item| item.errors).sum::<u64>(),
         oversell: found.oversell,
         double_confirmation: found.double_confirmation,
         idempotency_mismatch: results.iter().map(|item| item.idempotency_mismatch).sum(),

@@ -21,6 +21,7 @@ pub struct RunResult {
     pub duplicate_deliveries: u64,
     pub delayed_webhooks: u64,
     pub late_webhooks: u64,
+    pub inventory_mismatch: u64,
     pub oversell: u64,
     pub double_confirmation: u64,
     pub idempotency_mismatch: u64,
@@ -167,6 +168,9 @@ pub async fn run_seed(seed: u64, plan: &Value, binary: &str, admin_url: &str) ->
     let outcome = execute(&mut run, seed, plan, &database_url).await;
     run.service.kill();
     outcome?;
+    if !run.kill_points.is_empty() {
+        return Err(format!("unreached kills: {:?}", run.kill_points));
+    }
     Ok(run.result)
 }
 
@@ -178,6 +182,7 @@ async fn execute(run: &mut Run, seed: u64, plan: &Value, database_url: &str) -> 
     let database = connect(database_url).await?;
     let units = number(&plan["drop"], "units");
     let found = violations(&database, &drop_id, units).await?;
+    run.result.inventory_mismatch = found.inventory_mismatch;
     run.result.oversell += found.oversell;
     run.result.double_confirmation += found.double_confirmation;
     for hold in holds.values().filter(|hold| hold.expects_confirmation) {
@@ -262,8 +267,8 @@ async fn settle_sale(
             )
             .await?
             .json();
-        let entries = board["entries"].as_array().cloned().unwrap_or_default();
-        for entry in &entries {
+        let entries = board["entries"].as_array().ok_or("missing board entries")?;
+        for entry in entries {
             let reference = entry["customer_ref"].as_str().unwrap_or_default();
             let Some(index) = customers
                 .iter()
@@ -308,8 +313,11 @@ async fn place_hold(
     let reply = run
         .idempotent_post("/v1/holds", Some(token), &key, &body)
         .await?;
-    if reply.status != 201 {
+    if reply.status == 409 {
         return Ok(None);
+    }
+    if reply.status != 201 {
+        return Err(format!("hold answered {}", reply.status));
     }
     let hold = reply.json();
     Ok(Some(HoldRecord {
@@ -400,6 +408,7 @@ pub fn totals(results: &[RunResult]) -> RunResult {
         sum.duplicate_deliveries += item.duplicate_deliveries;
         sum.delayed_webhooks += item.delayed_webhooks;
         sum.late_webhooks += item.late_webhooks;
+        sum.inventory_mismatch += item.inventory_mismatch;
         sum.oversell += item.oversell;
         sum.double_confirmation += item.double_confirmation;
         sum.idempotency_mismatch += item.idempotency_mismatch;
@@ -413,8 +422,11 @@ pub fn fill_report(report: &mut Value, results: &[RunResult]) {
     let sum = totals(results);
     let mut recovery = sum.recovery_ms.clone();
     recovery.sort_unstable();
-    let violations =
-        sum.oversell + sum.double_confirmation + sum.idempotency_mismatch + sum.lost_confirmation;
+    let violations = sum.inventory_mismatch
+        + sum.oversell
+        + sum.double_confirmation
+        + sum.idempotency_mismatch
+        + sum.lost_confirmation;
     let runs = results.len();
     report["runs"] = json!(runs);
     report["injected"] = json!({
@@ -422,6 +434,7 @@ pub fn fill_report(report: &mut Value, results: &[RunResult]) {
         "delayed_webhooks": sum.delayed_webhooks, "late_webhooks": sum.late_webhooks,
     });
     report["violations"] = json!({
+        "inventory_mismatch": sum.inventory_mismatch,
         "oversell": sum.oversell, "double_confirmation": sum.double_confirmation,
         "idempotency_mismatch": sum.idempotency_mismatch, "lost_confirmation": sum.lost_confirmation,
     });
@@ -445,6 +458,7 @@ mod tests {
             duplicate_deliveries: 5,
             delayed_webhooks: 9,
             late_webhooks: 1,
+            inventory_mismatch: 0,
             oversell: 0,
             double_confirmation: 0,
             idempotency_mismatch: 0,
@@ -456,6 +470,7 @@ mod tests {
             duplicate_deliveries: 7,
             delayed_webhooks: 11,
             late_webhooks: 2,
+            inventory_mismatch: 0,
             oversell: 0,
             double_confirmation: 0,
             idempotency_mismatch: 1,
