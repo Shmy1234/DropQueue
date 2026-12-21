@@ -41,6 +41,7 @@ pub fn generate(seed: u64) -> Value {
         },
         "customers": customers.iter().map(|c| c.0.clone()).collect::<Vec<_>>(),
         "webhooks": webhooks,
+        "restart_before_first_duplicate": 1,
         "kills": kills(&mut rng, customer_count),
     })
 }
@@ -111,9 +112,10 @@ fn deliveries(rng: &mut StdRng) -> Vec<Value> {
 
 fn kills(rng: &mut StdRng, customer_count: u32) -> Vec<u32> {
     let wanted = rng.random_range(1..=3_usize);
-    let mut points = std::collections::BTreeSet::new();
+    let first_hold = customer_count + 3;
+    let mut points = std::collections::BTreeSet::from([first_hold]);
     while points.len() < wanted {
-        points.insert(rng.random_range(10..=customer_count * 3));
+        points.insert(rng.random_range(10..=customer_count + 1));
     }
     points.into_iter().collect()
 }
@@ -121,6 +123,20 @@ fn kills(rng: &mut StdRng, customer_count: u32) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_plan_reaches_its_kills_by_the_first_hold() {
+        for seed in 1..=200 {
+            let plan = generate(seed);
+            let last = plan["customers"].as_array().map_or(0, Vec::len) + 3;
+            assert!(
+                plan["kills"]
+                    .as_array()
+                    .is_some_and(|points| points.last() == Some(&json!(last))),
+                "seed {seed}"
+            );
+        }
+    }
 
     fn array<'a>(value: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
         value[key]

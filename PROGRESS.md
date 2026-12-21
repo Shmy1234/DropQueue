@@ -1,15 +1,13 @@
 # DropQueue progress
 
-## Current state, 13 December 2026
+## 21 December 2026
 
-- Released v0.1.1. The engine is unchanged and `./verify --fast` passes.
-- Branch `redesign/site` adds a Next.js site in `site/` with auth, a guest demo, a private library, a cited AI copilot and raindrop scenery. The feature pages are Drops, Queue replay, Fairness harness and Holds ledger. Every number comes from `site/data/runs/*.json`, which the Rust service and harness produce. See `site/README.md`.
-- The site passes lint, types, unit tests, Playwright with axe on a production build, and Lighthouse 100/100 on mobile home. Screenshots are in `site/docs/screenshots/`.
-- Buyers browse and save simulated runs only. Usage and reset history appear only for admin workspaces. No hosted route reaches the live reservation service.
-- The local site database is a private cluster at `%LOCALAPPDATA%/dropqueue-pg-dev` on port 57371.
-- 31 acceptance tests are still pending (`xfail(strict=True)`), at the owner's choice.
-- Older session notes: `git log -p -- PROGRESS.md`.
+Issue #47 extends #45 on PR #46. The harness checks each webhook outcome and audits both missing and unexpected confirmations. Reports with missing, unknown, repeated or malformed counters are invalid. The loading status stays opaque in both themes, with Playwright and axe checks at 0, 400 and 800 ms.
+
+The [debug rerun](results/47/README.md) on isolated PostgreSQL 18.7 produced 200 valid seeds, zero invalid seeds and zero observed violations. All 595 kills recovered, including 200 between a webhook and its first retry. The three load reports include 384 raw hold timings. The [original evidence](results/45/README.md) remains available.
+
+Issue #48 hardens the offline checks on PR #46. The reader requires the published CSV header, 200 rows of the declared width and four integer zero load violation counters. Temporary file tests cover hidden oversell and inventory mismatch values, malformed rows, invalid counters and duplicate JSON keys. The existing 200 seeds and 384 timings passed unchanged.
 
 ## Next
 
-- Owner review of the draft redesign PR, then Neon and OpenAI secrets at deploy time.
+Review PR #46 and its CI results. The measurements cover a synthetic workload on one Windows host.

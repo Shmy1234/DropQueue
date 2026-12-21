@@ -102,7 +102,7 @@ pub async fn run(
         confirmed_units: confirmed,
         elapsed,
         hold_micros: results.iter().filter_map(|item| item.hold_micros).collect(),
-        errors: results.iter().map(|item| item.errors).sum(),
+        errors: found.inventory_mismatch + results.iter().map(|item| item.errors).sum::<u64>(),
         oversell: found.oversell,
         double_confirmation: found.double_confirmation,
         idempotency_mismatch: results.iter().map(|item| item.idempotency_mismatch).sum(),
@@ -245,6 +245,7 @@ pub fn report_body(result: &LoadResult, customers: u32, units: u32, concurrency:
         "confirmed_units": result.confirmed_units,
         "goodput_units_per_second": as_f64(u128::try_from(result.confirmed_units).unwrap_or_default()) / seconds,
         "elapsed_seconds": seconds,
+        "hold_latency_us": result.hold_micros,
         "latency_ms": { "hold": { "p50": ms(500), "p95": ms(950), "p99": ms(990) } },
         "errors": result.errors,
         "violations": {
@@ -306,6 +307,7 @@ mod tests {
             lost_confirmation: 0,
         };
         let body = report_body(&result, 300, 30, 32);
+        assert_eq!(body["hold_latency_us"], json!(result.hold_micros));
         assert_eq!(body["customers"].as_u64(), Some(300));
         assert_eq!(body["confirmed_units"].as_i64(), Some(30));
         assert_eq!(body["goodput_units_per_second"].as_f64(), Some(15.0));

@@ -21,10 +21,14 @@ pub struct RunResult {
     pub duplicate_deliveries: u64,
     pub delayed_webhooks: u64,
     pub late_webhooks: u64,
+    pub inventory_mismatch: u64,
     pub oversell: u64,
     pub double_confirmation: u64,
     pub idempotency_mismatch: u64,
     pub lost_confirmation: u64,
+    pub unexpected_confirmation: u64,
+    pub webhook_mismatch: u64,
+    pub replay_restarts: u64,
     pub recovery_ms: Vec<u128>,
 }
 
@@ -36,12 +40,45 @@ struct Delivery {
     late: bool,
 }
 
+#[derive(Default)]
 struct HoldRecord {
     hold_id: String,
     amount_minor: i64,
     expires_at: i64,
-    terminal_seen: bool,
-    expects_confirmation: bool,
+    terminal: Option<&'static str>,
+    outcomes: BTreeMap<String, &'static str>,
+}
+
+impl HoldRecord {
+    fn audit(&self, state: &str, result: &mut RunResult) {
+        match (self.terminal == Some("confirmed"), state == "confirmed") {
+            (true, false) => result.lost_confirmation += 1,
+            (false, true) => result.unexpected_confirmation += 1,
+            _ => {}
+        }
+    }
+
+    fn observe(
+        &mut self,
+        id: &str,
+        kind: &str,
+        on_time: bool,
+        reply: &Value,
+        result: &mut RunResult,
+    ) {
+        let expected = self.outcomes.entry(id.to_owned()).or_insert_with(|| {
+            match (self.terminal, on_time, kind) {
+                (None, true, "payment.succeeded") => *self.terminal.insert("confirmed"),
+                (None, true, "payment.failed") => *self.terminal.insert("failed"),
+                (Some("confirmed"), _, "payment.succeeded") => "already_confirmed",
+                (_, _, "payment.succeeded") => "late_payment",
+                _ => "ignored",
+            }
+        });
+        if reply["event_id"] != id || reply["outcome"] != *expected {
+            result.webhook_mismatch += 1;
+        }
+    }
 }
 
 struct Run {
@@ -50,7 +87,7 @@ struct Run {
     now: i64,
     operations: u32,
     kill_points: BTreeSet<u32>,
-    delivered: BTreeSet<String>,
+    restart_on_duplicate: bool,
     result: RunResult,
 }
 
@@ -64,10 +101,10 @@ impl Run {
     ) -> Res<Reply> {
         self.operations += 1;
         if self.kill_points.remove(&self.operations) {
-            let in_flight = self.in_flight(method, path, &headers, body.as_ref());
+            let scheduled_request = self.scheduled_request(method, path, &headers, body.as_ref());
             tokio::task::yield_now().await;
             self.restart().await?;
-            in_flight.abort();
+            scheduled_request.abort();
         }
         send(
             &self.client,
@@ -80,7 +117,7 @@ impl Run {
         .await
     }
 
-    fn in_flight(
+    fn scheduled_request(
         &self,
         method: &str,
         path: &str,
@@ -160,13 +197,16 @@ pub async fn run_seed(seed: u64, plan: &Value, binary: &str, admin_url: &str) ->
         now: 0,
         operations: 0,
         kill_points,
-        delivered: BTreeSet::new(),
+        restart_on_duplicate: plan["restart_before_first_duplicate"] == 1,
         result: RunResult::default(),
     };
     run.advance(0).await?;
     let outcome = execute(&mut run, seed, plan, &database_url).await;
     run.service.kill();
     outcome?;
+    if !run.kill_points.is_empty() {
+        return Err(format!("unreached kills: {:?}", run.kill_points));
+    }
     Ok(run.result)
 }
 
@@ -178,12 +218,14 @@ async fn execute(run: &mut Run, seed: u64, plan: &Value, database_url: &str) -> 
     let database = connect(database_url).await?;
     let units = number(&plan["drop"], "units");
     let found = violations(&database, &drop_id, units).await?;
+    run.result.inventory_mismatch = found.inventory_mismatch;
     run.result.oversell += found.oversell;
     run.result.double_confirmation += found.double_confirmation;
-    for hold in holds.values().filter(|hold| hold.expects_confirmation) {
-        if hold_state(&database, &hold.hold_id).await? != "confirmed" {
-            run.result.lost_confirmation += 1;
-        }
+    for hold in holds.values() {
+        hold.audit(
+            &hold_state(&database, &hold.hold_id).await?,
+            &mut run.result,
+        );
     }
     Ok(())
 }
@@ -262,8 +304,8 @@ async fn settle_sale(
             )
             .await?
             .json();
-        let entries = board["entries"].as_array().cloned().unwrap_or_default();
-        for entry in &entries {
+        let entries = board["entries"].as_array().ok_or("missing board entries")?;
+        for entry in entries {
             let reference = entry["customer_ref"].as_str().unwrap_or_default();
             let Some(index) = customers
                 .iter()
@@ -308,16 +350,18 @@ async fn place_hold(
     let reply = run
         .idempotent_post("/v1/holds", Some(token), &key, &body)
         .await?;
-    if reply.status != 201 {
+    if reply.status == 409 {
         return Ok(None);
+    }
+    if reply.status != 201 {
+        return Err(format!("hold answered {}", reply.status));
     }
     let hold = reply.json();
     Ok(Some(HoldRecord {
         hold_id: hold["hold_id"].as_str().unwrap_or_default().to_owned(),
         amount_minor: number(&hold, "amount_minor"),
         expires_at: tick + HOLD_TTL,
-        terminal_seen: false,
-        expects_confirmation: false,
+        ..HoldRecord::default()
     }))
 }
 
@@ -363,7 +407,12 @@ async fn deliver_due(
         let Some(hold) = holds.get_mut(&delivery.hold) else {
             continue;
         };
-        if !run.delivered.insert(delivery.event_id.clone()) {
+        if hold.outcomes.contains_key(&delivery.event_id) {
+            if run.restart_on_duplicate {
+                run.restart().await?;
+                run.result.replay_restarts += 1;
+                run.restart_on_duplicate = false;
+            }
             run.result.duplicate_deliveries += 1;
         }
         run.result.delayed_webhooks += 1;
@@ -385,21 +434,27 @@ async fn deliver_due(
         if reply.status != 200 {
             return Err(format!("webhook refused: {}", reply.text));
         }
-        let on_time = tick < hold.expires_at;
-        if on_time && !hold.terminal_seen {
-            hold.terminal_seen = true;
-            hold.expects_confirmation = delivery.kind == "payment.succeeded";
-        }
+        hold.observe(
+            &delivery.event_id,
+            &delivery.kind,
+            tick < hold.expires_at,
+            &reply.json(),
+            &mut run.result,
+        );
     }
     Ok(())
 }
 
 pub fn totals(results: &[RunResult]) -> RunResult {
     results.iter().fold(RunResult::default(), |mut sum, item| {
+        sum.unexpected_confirmation += item.unexpected_confirmation;
+        sum.webhook_mismatch += item.webhook_mismatch;
+        sum.replay_restarts += item.replay_restarts;
         sum.kills += item.kills;
         sum.duplicate_deliveries += item.duplicate_deliveries;
         sum.delayed_webhooks += item.delayed_webhooks;
         sum.late_webhooks += item.late_webhooks;
+        sum.inventory_mismatch += item.inventory_mismatch;
         sum.oversell += item.oversell;
         sum.double_confirmation += item.double_confirmation;
         sum.idempotency_mismatch += item.idempotency_mismatch;
@@ -413,15 +468,24 @@ pub fn fill_report(report: &mut Value, results: &[RunResult]) {
     let sum = totals(results);
     let mut recovery = sum.recovery_ms.clone();
     recovery.sort_unstable();
-    let violations =
-        sum.oversell + sum.double_confirmation + sum.idempotency_mismatch + sum.lost_confirmation;
+    let violations = sum.inventory_mismatch
+        + sum.unexpected_confirmation
+        + sum.webhook_mismatch
+        + sum.oversell
+        + sum.double_confirmation
+        + sum.idempotency_mismatch
+        + sum.lost_confirmation;
     let runs = results.len();
     report["runs"] = json!(runs);
     report["injected"] = json!({
+        "replay_restarts": sum.replay_restarts,
         "kills": sum.kills, "duplicate_deliveries": sum.duplicate_deliveries,
         "delayed_webhooks": sum.delayed_webhooks, "late_webhooks": sum.late_webhooks,
     });
     report["violations"] = json!({
+        "inventory_mismatch": sum.inventory_mismatch,
+        "unexpected_confirmation": sum.unexpected_confirmation,
+        "webhook_mismatch": sum.webhook_mismatch,
         "oversell": sum.oversell, "double_confirmation": sum.double_confirmation,
         "idempotency_mismatch": sum.idempotency_mismatch, "lost_confirmation": sum.lost_confirmation,
     });
@@ -439,28 +503,102 @@ mod tests {
     use super::*;
 
     #[test]
+    fn payment_oracle_rejects_wrong_replies_and_final_states() {
+        let mut result = RunResult::default();
+        let mut hold = HoldRecord::default();
+        hold.audit("confirmed", &mut result);
+        hold.observe(
+            "a",
+            "payment.failed",
+            true,
+            &json!({"event_id":"a","outcome":"failed"}),
+            &mut result,
+        );
+        hold.observe(
+            "b",
+            "payment.succeeded",
+            true,
+            &json!({"event_id":"b","outcome":"late_payment"}),
+            &mut result,
+        );
+        hold.audit("confirmed", &mut result);
+        let mut late = HoldRecord::default();
+        late.observe(
+            "c",
+            "payment.succeeded",
+            false,
+            &json!({"event_id":"c","outcome":"late_payment"}),
+            &mut result,
+        );
+        late.audit("confirmed", &mut result);
+        let mut paid = HoldRecord::default();
+        let original = json!({"event_id":"d","outcome":"confirmed"});
+        paid.observe("d", "payment.succeeded", true, &original, &mut result);
+        paid.observe(
+            "e",
+            "payment.failed",
+            false,
+            &json!({"event_id":"e","outcome":"ignored"}),
+            &mut result,
+        );
+        paid.observe("d", "payment.succeeded", false, &original, &mut result);
+        assert_eq!(result.webhook_mismatch, 0);
+        paid.audit("expired", &mut result);
+        paid.observe(
+            "d",
+            "payment.succeeded",
+            false,
+            &json!({"event_id":"d","outcome":"already_confirmed"}),
+            &mut result,
+        );
+        paid.observe(
+            "d",
+            "payment.succeeded",
+            false,
+            &json!({"event_id":"x","outcome":"confirmed"}),
+            &mut result,
+        );
+        paid.observe("d", "payment.succeeded", false, &Value::Null, &mut result);
+        late.observe(
+            "f",
+            "payment.failed",
+            false,
+            &json!({"event_id":"f","outcome":"failed"}),
+            &mut result,
+        );
+        let mut report = json!({});
+        fill_report(&mut report, &[result]);
+        assert_eq!(report["violations"]["unexpected_confirmation"], 3);
+        assert_eq!(report["violations"]["lost_confirmation"], 1);
+        assert_eq!(report["violations"]["webhook_mismatch"], 4);
+        assert!(report.get("violation_rate_95_upper_bound").is_none());
+    }
+
+    #[test]
     fn totals_sums_counters_and_concatenates_recovery_samples() {
         let first = RunResult {
             kills: 2,
             duplicate_deliveries: 5,
             delayed_webhooks: 9,
             late_webhooks: 1,
+            inventory_mismatch: 0,
             oversell: 0,
             double_confirmation: 0,
             idempotency_mismatch: 0,
-            lost_confirmation: 0,
             recovery_ms: vec![40, 80],
+            ..RunResult::default()
         };
         let second = RunResult {
             kills: 3,
             duplicate_deliveries: 7,
             delayed_webhooks: 11,
             late_webhooks: 2,
+            inventory_mismatch: 0,
             oversell: 0,
             double_confirmation: 0,
             idempotency_mismatch: 1,
-            lost_confirmation: 0,
             recovery_ms: vec![120],
+            ..RunResult::default()
         };
         let sum = totals(&[first, second]);
         assert_eq!(sum.kills, 5);

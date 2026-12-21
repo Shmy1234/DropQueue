@@ -571,6 +571,7 @@ summary {
   display: list-item;
 }
 .skeleton {
+  color: var(--ink);
   background: var(--wash);
   padding: 30px;
   border-radius: 12px;
@@ -578,7 +579,7 @@ summary {
 }
 @keyframes fade {
   to {
-    opacity: 0.65;
+    background-color: var(--surface);
   }
 }
 @media (max-width: 800px) {

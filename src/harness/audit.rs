@@ -34,6 +34,7 @@ pub async fn fresh_database(admin_url: &str, name: &str) -> Res<String> {
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct DatabaseViolations {
+    pub inventory_mismatch: u64,
     pub oversell: u64,
     pub double_confirmation: u64,
 }
@@ -70,8 +71,23 @@ pub async fn violations(client: &Client, drop_id: &str, units: i64) -> Res<Datab
         .await
         .map_err(failed)?
         .get(0);
+    let mismatches: i64 = client
+        .query_one(
+            "select count(*) from audit_holds h where h.drop_id = $1 and (
+                (h.state = 'confirmed') <> (h.confirmations = 1)
+                or (select count(*) from audit_units u where u.hold_id = h.hold_id
+                    and u.drop_id = h.drop_id and u.state = h.state)
+                    <> case when h.state in ('held', 'confirmed') then h.quantity else 0 end
+                or exists (select 1 from audit_units u where u.hold_id = h.hold_id
+                    and (u.drop_id <> h.drop_id or u.state <> h.state)))",
+            &[&drop_id],
+        )
+        .await
+        .map_err(failed)?
+        .get(0);
     let excess = |value: i64| u64::try_from(value.max(0)).unwrap_or(0);
     Ok(DatabaseViolations {
+        inventory_mismatch: excess(mismatches),
         oversell: excess(confirmed + held - units)
             + excess(claimed - units)
             + excess((total - units).abs()),
@@ -129,6 +145,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn confirmed_hold_without_matching_inventory_is_detected() -> Res<()> {
+        let Some(client) = seeded("missing").await? else {
+            return Ok(());
+        };
+        client
+            .batch_execute(
+                "update holds set state = 'confirmed' where id = 'h1';
+             insert into confirmations values ('h1', 'evt', '2030-01-01T00:01:00Z');
+             insert into units (id, drop_id, state) values ('u1', 'd1', 'available')",
+            )
+            .await
+            .map_err(failed)?;
+        assert_eq!(violations(&client, "d1", 3).await?.inventory_mismatch, 1);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn consistent_rows_report_no_violations() -> Res<()> {
         let Some(client) = seeded("clean").await? else {
             return Ok(());
@@ -161,6 +194,7 @@ mod tests {
         assert_eq!(
             found,
             DatabaseViolations {
+                inventory_mismatch: 0,
                 oversell: 4,
                 double_confirmation: 0
             }
@@ -184,6 +218,7 @@ mod tests {
         assert_eq!(
             found,
             DatabaseViolations {
+                inventory_mismatch: 1,
                 oversell: 0,
                 double_confirmation: 1
             }
